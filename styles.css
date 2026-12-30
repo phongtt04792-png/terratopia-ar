@@ -150,6 +150,14 @@ html, body {
 #dotsLayer.is-visible .plant-dot.is-ready.is-dimmed { opacity: 0.28; }
 #dotsLayer.is-visible .plant-dot.is-ready.is-active { opacity: 1; }
 
+/* Dot đã bấm xem và đóng thẻ -> biến mất hoàn toàn */
+#dotsLayer.is-visible .plant-dot.is-ready.is-completed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+
 .dot-inner {
   position: relative;
   width: 100%;
@@ -176,7 +184,8 @@ html, body {
   animation: pulseRing 1.75s ease-out infinite;
 }
 .plant-dot.is-ambient .dot-pulse,
-.plant-dot.is-dimmed .dot-pulse {
+.plant-dot.is-dimmed .dot-pulse,
+.plant-dot.is-completed .dot-pulse {
   animation: none;
   opacity: 0;
 }
@@ -277,14 +286,21 @@ html, body {
   text-transform: uppercase;
 }
 .progress-badge {
+  font-family: inherit;
   font-size: 10px;
   font-weight: 600;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
   background: rgba(154, 240, 173, 0.16);
   border: 1px solid rgba(154, 240, 173, 0.5);
   color: var(--accent-color);
   white-space: nowrap;
+  cursor: default;
+}
+.progress-badge.is-done {
+  background: rgba(154, 240, 173, 0.28);
+  border-color: var(--accent-color);
+  cursor: pointer;
 }
 .progress-badge[hidden] { display: none; }
 .hud-sub {
@@ -431,6 +447,92 @@ html, body {
 #cardName { margin: 0 24px 2px 0; font-size: 14px; line-height: 1.25; color: var(--accent-color); }
 .card-sci { margin: 0 0 6px; font-size: 11px; font-style: italic; opacity: 0.8; }
 .card-note { margin: 0; font-size: 12px; line-height: 1.45; }
+
+/* Bảng chúc mừng lớn giữa màn hình (tự tắt sau 3,8 giây) */
+#congratsModal {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(6, 10, 7, 0.48);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+#congratsModal[hidden] { display: none; }
+#congratsModal.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.congrats-card {
+  width: min(86vw, 340px);
+  padding: 28px 24px 22px;
+  border-radius: 18px;
+  background: rgba(12, 22, 16, 0.96);
+  border: 1.5px solid rgba(154, 240, 173, 0.72);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58), 0 0 32px rgba(154, 240, 173, 0.16);
+  text-align: center;
+  transform: scale(0.88) translateY(8px);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#congratsModal.is-open .congrats-card {
+  transform: scale(1) translateY(0);
+}
+.congrats-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: rgba(154, 240, 173, 0.18);
+  border: 1.5px solid var(--accent-color);
+  color: var(--accent-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.congrats-icon svg {
+  width: 30px;
+  height: 30px;
+}
+.congrats-title {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--accent-color);
+}
+.congrats-desc {
+  margin: 0 0 18px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #f4f7f2;
+}
+.congrats-timer {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.congrats-timer-bar {
+  width: 100%;
+  height: 100%;
+  background: var(--accent-color);
+  transform-origin: left center;
+  transform: scaleX(1);
+}
+#congratsModal.is-open .congrats-timer-bar.is-running {
+  animation: congratsShrink 3.8s linear forwards;
+}
+@keyframes congratsShrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
 
 #debugPanel {
   position: fixed;
