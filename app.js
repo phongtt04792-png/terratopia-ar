@@ -29,7 +29,7 @@ const statusText = el("statusText");
 const plantCard = el("plantCard");
 const inAppWarning = el("inAppWarning");
 
-// Chỉ dùng khi nhiều loài dùng chung 1 ảnh target
+// Chỉ dùng khi nhiều loài dùng chung 1 ảnh target rộng
 const FOCUS_RADIUS_RATIO = 0.32;
 const FOCUS_SWITCH_HYSTERESIS = 0.04;
 
@@ -173,6 +173,17 @@ function isAnyTracking() {
   return false;
 }
 
+function isAnyUnviewedTracking() {
+  for (const st of anchorsByIndex.values()) {
+    if (!st.isTracking) continue;
+    const hasUnviewed = items.some(
+      (it) => it.targetIndex === st.idx && (isDebug || !hiddenViewedIds.has(it.data.id))
+    );
+    if (hasUnviewed) return true;
+  }
+  return false;
+}
+
 function isItemHiddenCompleted(it) {
   return !isDebug && hiddenViewedIds.has(it.data.id) && it.data.id !== selectedId;
 }
@@ -217,8 +228,8 @@ function projectFrozenItem(it) {
   return false;
 }
 
-// Nâng độ phân giải camera lên Full HD 1080p + lấy nét liên tục an toàn cho mọi máy
-function installSharpCameraPatch() {
+// Giữ camera ở mức 720p HD + lấy nét liên tục để vừa nét vừa quét target nhanh gấp đôi 1080p
+function installBalancedSharpCameraPatch() {
   if (
     window._arSharpCamPatched ||
     !navigator.mediaDevices ||
@@ -236,7 +247,6 @@ function installSharpCameraPatch() {
 
     const baseVideo = { ...constraints.video };
     const candidates = [
-      { ...constraints, video: { ...baseVideo, width: { ideal: 1920 }, height: { ideal: 1080 } } },
       { ...constraints, video: { ...baseVideo, width: { ideal: 1280 }, height: { ideal: 720 } } },
       constraints,
     ];
@@ -261,7 +271,6 @@ function installSharpCameraPatch() {
     }
     if (!stream) throw lastErr || new Error("Không mở được luồng camera.");
 
-    // Bật lấy nét, phơi sáng và cân bằng trắng liên tục nếu phần cứng hỗ trợ
     try {
       const track = stream.getVideoTracks()[0];
       if (
@@ -285,7 +294,7 @@ function installSharpCameraPatch() {
         }
       }
     } catch {
-      // Bỏ qua trên thiết bị không hỗ trợ getCapabilities (ví dụ Safari đời cũ)
+      // Bỏ qua trên thiết bị không hỗ trợ getCapabilities
     }
 
     return stream;
@@ -432,7 +441,7 @@ function setOverlayVisible(visible) {
   }
 }
 
-// 4. Chạm chấm -> mở thẻ; đóng/chuyển thẻ -> dot đã xem biến mất vĩnh viễn cho tới khi bấm Xem lại
+// 4. Chạm chấm -> mở thẻ; đóng/chuyển thẻ -> dot đã xem biến mất
 function selectPlant(id) {
   const prevId = selectedId;
   let nextId = null;
@@ -535,7 +544,7 @@ document.addEventListener("click", (e) => {
   selectPlant(null);
 });
 
-// 5. Spotlight theo từng loài (chỉ xét các dot chưa xem xong)
+// 5. Spotlight theo từng loài (tương thích mượt khi maxTrack: 2 bắt đồng thời 2 cụm kề nhau)
 function updateFocusState(visibleReadyItems, vw, vh) {
   if (visibleReadyItems.length === 0) {
     focusedId = null;
@@ -553,7 +562,7 @@ function updateFocusState(visibleReadyItems, vw, vh) {
     return;
   }
 
-  // Chế độ chính: 1 ảnh target = 1 loài cây
+  // Chỉ có 1 loài chưa xem đang hiện
   if (visibleReadyItems.length === 1) {
     const it = visibleReadyItems[0];
     focusRing.classList.remove("is-visible");
@@ -569,7 +578,7 @@ function updateFocusState(visibleReadyItems, vw, vh) {
     return;
   }
 
-  // Chế độ dự phòng: nhiều loài dùng chung 1 ảnh target
+  // Nếu đang mở thẻ 1 loài -> ưu tiên giữ loài đó sáng
   if (selectedId) {
     focusRing.classList.remove("is-visible");
     const selItem = visibleReadyItems.find((it) => it.data.id === selectedId);
@@ -587,7 +596,6 @@ function updateFocusState(visibleReadyItems, vw, vh) {
     return;
   }
 
-  focusRing.classList.add("is-visible");
   const cx = vw / 2;
   const cy = vh / 2;
   const norm = Math.min(vw, vh);
@@ -609,15 +617,31 @@ function updateFocusState(visibleReadyItems, vw, vh) {
     }
   });
 
+  // Kiểm tra các dot hiện tại đến từ nhiều ảnh target riêng (1 loài = 1 ảnh) hay chung 1 ảnh rộng
+  const uniqueTargetCount = new Set(visibleReadyItems.map((it) => it.targetIndex)).size;
+  const isSeparateTargets = uniqueTargetCount === visibleReadyItems.length;
+
   let nextFocus = null;
-  if (
-    currentItem &&
-    currentDist <= FOCUS_RADIUS_RATIO + FOCUS_SWITCH_HYSTERESIS &&
-    bestDist + FOCUS_SWITCH_HYSTERESIS >= currentDist
-  ) {
-    nextFocus = currentItem;
-  } else if (best && bestDist <= FOCUS_RADIUS_RATIO) {
-    nextFocus = best;
+  if (isSeparateTargets) {
+    // 1 loài = 1 ảnh nhưng maxTrack=2 bắt cùng lúc 2 cụm kề nhau: luôn bật sáng cụm gần tâm nhất
+    focusRing.classList.remove("is-visible");
+    if (currentItem && bestDist + FOCUS_SWITCH_HYSTERESIS >= currentDist) {
+      nextFocus = currentItem;
+    } else {
+      nextFocus = best;
+    }
+  } else {
+    // Nhiều loài dùng chung 1 ảnh rộng: bật vòng ngắm tâm màn hình
+    focusRing.classList.add("is-visible");
+    if (
+      currentItem &&
+      currentDist <= FOCUS_RADIUS_RATIO + FOCUS_SWITCH_HYSTERESIS &&
+      bestDist + FOCUS_SWITCH_HYSTERESIS >= currentDist
+    ) {
+      nextFocus = currentItem;
+    } else if (best && bestDist <= FOCUS_RADIUS_RATIO) {
+      nextFocus = best;
+    }
   }
 
   const nextId = nextFocus ? nextFocus.data.id : null;
@@ -792,7 +816,7 @@ function animateOverlay(now) {
   requestAnimationFrame(animateOverlay);
 }
 
-// 7. Khởi động Camera WebAR (Full HD nét căng, cực nhạy, full màn hình dọc)
+// 7. Khởi động Camera WebAR (quét song song maxTrack: 2, nhả cụm cũ nhanh, 720p mượt)
 async function startAR() {
   if (!tankData) {
     statusText.textContent = "Chưa tải được dữ liệu plants.json.";
@@ -820,19 +844,19 @@ async function startAR() {
     }
 
     statusText.textContent = "2/2 Đang nạp file .mind & mở camera HD...";
-    installSharpCameraPatch();
+    installBalancedSharpCameraPatch();
 
     mindarThree = new MindARThree({
       container: arContainer,
       imageTargetSrc: targetUrl,
-      maxTrack: 1,
+      maxTrack: 2,          // Tiếp tục quét cụm mới ngay cả khi mép cụm cũ vẫn đang nằm trong cam
       uiLoading: "no",
       uiScanning: "no",
       uiError: "no",
       filterMinCF: 0.001,
       filterBeta: 0.01,
-      warmupTolerance: 1,
-      missTolerance: 18,
+      warmupTolerance: 1,   // Khóa cụm mới tức thì
+      missTolerance: 5,     // Nhả cụm cũ nhanh khi lia đi để chuyển cụm mượt
     });
 
     const { renderer, scene, camera } = mindarThree;
@@ -880,9 +904,13 @@ async function startAR() {
             if (hasUnviewed) {
               scanHint.hidden = true;
               setOverlayVisible(true);
-            } else if (!allDiscoveredNotified && lastAlreadyToastTarget !== idx) {
+            } else if (
+              !allDiscoveredNotified &&
+              !isAnyUnviewedTracking() &&
+              lastAlreadyToastTarget !== idx
+            ) {
               lastAlreadyToastTarget = idx;
-              showToast("Đã xem loài này rồi · Lia sang cụm cây khác nhé", 2200);
+              showToast("Đã xem loài này rồi · Lia sang cụm cây khác nhé", 2000);
             }
           }
 
@@ -931,7 +959,6 @@ async function startAR() {
     scanHint.hidden = false;
     lastArFrameTime = performance.now();
 
-    // Căn lại khung camera tràn kín 100% màn hình dọc sau khi video HD sẵn sàng
     const forceFullResize = () => window.dispatchEvent(new Event("resize"));
     const vid = arContainer.querySelector("video");
     if (vid) {
