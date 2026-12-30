@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Terratopia WebAR</title>
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 
   <script type="importmap">
     {
@@ -32,7 +32,7 @@
     <div class="hud-info">
       <div class="hud-title-row">
         <div id="tankTitle" class="hud-title"></div>
-        <span id="progressBadge" class="progress-badge" hidden>0/0</span>
+        <button id="progressBadge" class="progress-badge" type="button" hidden>0/0</button>
       </div>
       <div id="tankSubtitle" class="hud-sub"></div>
     </div>
@@ -60,6 +60,21 @@
     <p id="cardSci" class="card-sci"></p>
     <p id="cardNote" class="card-note"></p>
   </aside>
+
+  <div id="congratsModal" role="status" aria-live="polite" hidden>
+    <div class="congrats-card">
+      <div class="congrats-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 6 9 17l-5-5" />
+        </svg>
+      </div>
+      <h2 class="congrats-title">Chúc mừng!</h2>
+      <p id="congratsDesc" class="congrats-desc"></p>
+      <div class="congrats-timer" aria-hidden="true">
+        <div id="congratsTimerBar" class="congrats-timer-bar"></div>
+      </div>
+    </div>
+  </div>
 
   <section id="debugPanel" hidden>
     <div class="debug-head">
@@ -112,6 +127,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=3"></script>
+  <script type="module" src="./app.js?v=4"></script>
 </body>
 </html>
