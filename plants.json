@@ -1,0 +1,269 @@
+{
+  "1": {
+    "title": "Lối Mòn",
+    "subtitle": "Lia camera tới từng loài cây để khám phá",
+    "target": "./targets/ho1-tank.mind",
+    "photo2d": "./images/ho1-2d.jpg",
+    "dotImage": "./images/dot.png",
+    "plants": [
+      {
+        "id": "loimon-1",
+        "targetIndex": 0,
+        "name": "Tên loài cây 1",
+        "scientific": "Tên khoa học 1",
+        "note": "Mô tả và câu chuyện của loài cây 1 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 16,
+        "y2d": 32
+      },
+      {
+        "id": "loimon-2",
+        "targetIndex": 1,
+        "name": "Tên loài cây 2",
+        "scientific": "Tên khoa học 2",
+        "note": "Mô tả và câu chuyện của loài cây 2 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 26,
+        "y2d": 56
+      },
+      {
+        "id": "loimon-3",
+        "targetIndex": 2,
+        "name": "Tên loài cây 3",
+        "scientific": "Tên khoa học 3",
+        "note": "Mô tả và câu chuyện của loài cây 3 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 36,
+        "y2d": 36
+      },
+      {
+        "id": "loimon-4",
+        "targetIndex": 3,
+        "name": "Tên loài cây 4",
+        "scientific": "Tên khoa học 4",
+        "note": "Mô tả và câu chuyện của loài cây 4 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 46,
+        "y2d": 62
+      },
+      {
+        "id": "loimon-5",
+        "targetIndex": 4,
+        "name": "Tên loài cây 5",
+        "scientific": "Tên khoa học 5",
+        "note": "Mô tả và câu chuyện của loài cây 5 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 56,
+        "y2d": 34
+      },
+      {
+        "id": "loimon-6",
+        "targetIndex": 5,
+        "name": "Tên loài cây 6",
+        "scientific": "Tên khoa học 6",
+        "note": "Mô tả và câu chuyện của loài cây 6 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 66,
+        "y2d": 58
+      },
+      {
+        "id": "loimon-7",
+        "targetIndex": 6,
+        "name": "Tên loài cây 7",
+        "scientific": "Tên khoa học 7",
+        "note": "Mô tả và câu chuyện của loài cây 7 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 76,
+        "y2d": 32
+      },
+      {
+        "id": "loimon-8",
+        "targetIndex": 7,
+        "name": "Tên loài cây 8",
+        "scientific": "Tên khoa học 8",
+        "note": "Mô tả và câu chuyện của loài cây 8 trong hồ Lối Mòn.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 84,
+        "y2d": 60
+      }
+    ]
+  },
+  "2": {
+    "title": "Cây Thời Gian",
+    "subtitle": "Lia camera tới từng loài cây để khám phá",
+    "target": "./targets/ho2-tank.mind",
+    "photo2d": "./images/ho2-2d.jpg",
+    "dotImage": "./images/dot.png",
+    "plants": [
+      {
+        "id": "thoigian-1",
+        "targetIndex": 0,
+        "name": "Tên loài cây 1",
+        "scientific": "Tên khoa học 1",
+        "note": "Mô tả và câu chuyện của loài cây 1 trong hồ Cây Thời Gian.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 20,
+        "y2d": 38
+      },
+      {
+        "id": "thoigian-2",
+        "targetIndex": 1,
+        "name": "Tên loài cây 2",
+        "scientific": "Tên khoa học 2",
+        "note": "Mô tả và câu chuyện của loài cây 2 trong hồ Cây Thời Gian.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 30,
+        "y2d": 64
+      },
+      {
+        "id": "thoigian-3",
+        "targetIndex": 2,
+        "name": "Tên loài cây 3",
+        "scientific": "Tên khoa học 3",
+        "note": "Mô tả và câu chuyện của loài cây 3 trong hồ Cây Thời Gian.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 46,
+        "y2d": 35
+      },
+      {
+        "id": "thoigian-4",
+        "targetIndex": 3,
+        "name": "Tên loài cây 4",
+        "scientific": "Tên khoa học 4",
+        "note": "Mô tả và câu chuyện của loài cây 4 trong hồ Cây Thời Gian.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 56,
+        "y2d": 62
+      },
+      {
+        "id": "thoigian-5",
+        "targetIndex": 4,
+        "name": "Tên loài cây 5",
+        "scientific": "Tên khoa học 5",
+        "note": "Mô tả và câu chuyện của loài cây 5 trong hồ Cây Thời Gian.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 72,
+        "y2d": 40
+      },
+      {
+        "id": "thoigian-6",
+        "targetIndex": 5,
+        "name": "Tên loài cây 6",
+        "scientific": "Tên khoa học 6",
+        "note": "Mô tả và câu chuyện của loài cây 6 trong hồ Cây Thời Gian.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 82,
+        "y2d": 66
+      }
+    ]
+  },
+  "3": {
+    "title": "Hừng Đông",
+    "subtitle": "Lia camera tới từng loài cây để khám phá",
+    "target": "./targets/ho3-tank.mind",
+    "photo2d": "./images/ho3-2d.jpg",
+    "dotImage": "./images/dot.png",
+    "plants": [
+      {
+        "id": "hungdong-1",
+        "targetIndex": 0,
+        "name": "Tên loài cây 1",
+        "scientific": "Tên khoa học 1",
+        "note": "Mô tả và câu chuyện của loài cây 1 trong hồ Hừng Đông.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 20,
+        "y2d": 38
+      },
+      {
+        "id": "hungdong-2",
+        "targetIndex": 1,
+        "name": "Tên loài cây 2",
+        "scientific": "Tên khoa học 2",
+        "note": "Mô tả và câu chuyện của loài cây 2 trong hồ Hừng Đông.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 30,
+        "y2d": 64
+      },
+      {
+        "id": "hungdong-3",
+        "targetIndex": 2,
+        "name": "Tên loài cây 3",
+        "scientific": "Tên khoa học 3",
+        "note": "Mô tả và câu chuyện của loài cây 3 trong hồ Hừng Đông.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 46,
+        "y2d": 35
+      },
+      {
+        "id": "hungdong-4",
+        "targetIndex": 3,
+        "name": "Tên loài cây 4",
+        "scientific": "Tên khoa học 4",
+        "note": "Mô tả và câu chuyện của loài cây 4 trong hồ Hừng Đông.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 56,
+        "y2d": 62
+      },
+      {
+        "id": "hungdong-5",
+        "targetIndex": 4,
+        "name": "Tên loài cây 5",
+        "scientific": "Tên khoa học 5",
+        "note": "Mô tả và câu chuyện của loài cây 5 trong hồ Hừng Đông.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 72,
+        "y2d": 40
+      },
+      {
+        "id": "hungdong-6",
+        "targetIndex": 5,
+        "name": "Tên loài cây 6",
+        "scientific": "Tên khoa học 6",
+        "note": "Mô tả và câu chuyện của loài cây 6 trong hồ Hừng Đông.",
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0,
+        "x2d": 82,
+        "y2d": 66
+      }
+    ]
+  }
+}
