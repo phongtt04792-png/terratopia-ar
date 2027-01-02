@@ -43,7 +43,7 @@ const ONLY_OVERVIEW_MODE = true;
 
 // 3) Bộ lọc One Euro gốc của MindAR (giữ lọc chặt cả khi tay dịch chuyển nhẹ)
 const TRACK_MIN_CF = 0.0001;
-const TRACK_BETA = 0.005;      // Rất đằm khi dịch nhẹ; tăng lên 0.015 nếu thấy hơi trễ khi lia nhanh
+const TRACK_BETA = 0.001;      // Rất đằm khi dịch nhẹ; tăng lên 0.015 nếu thấy hơi trễ khi lia nhanh
 const TRACK_WARMUP_FRAMES = 5; // Chặn nhận nhầm 1–4 frame lóa kính
 const TRACK_MISS_FRAMES = 22;  // Chịu rung/nhòe nhẹ lâu hơn trước khi nhả ảnh
 
