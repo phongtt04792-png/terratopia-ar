@@ -29,43 +29,51 @@ const statusText = el("statusText");
 const plantCard = el("plantCard");
 const inAppWarning = el("inAppWarning");
 
-// --- CẤU HÌNH CAMERA & KHÓA CỨNG KHUNG ẢNH GỐC (v13) ---
-// 0) Độ phân giải camera tối đa (Full HD 1920×1080); nếu máy nóng hoặc giật thì đổi thành 1280 và 720
-const CAM_WIDTH = 1920;
-const CAM_HEIGHT = 1080;
+// ============================================================================
+// CẤU HÌNH BÁM CỨNG TỐI ƯU (v14 — PLANAR LOCK)
+// ============================================================================
+// 1) Độ phân giải camera: 1280×720 cân bằng giữa sắc nét và tốc độ bám mượt.
+//    (Nếu máy đời mới rất mạnh muốn nét tối đa có thể đổi thành 1920 và 1080)
+const CAM_WIDTH = 1280;
+const CAM_HEIGHT = 720;
 
-// 1) Ép dùng DUY NHẤT ảnh Toàn hồ (#0) nếu bạn đã căn đủ ox/oy (đổi false -> true để chấm dứt mọi lỗi nhảy ảnh)
+// 2) Đổi false -> true nếu đã căn đủ tọa độ Toàn hồ (ox, oy) để khóa duy nhất ảnh #0
+//    (chấm dứt 100% hiện tượng nhảy dot do MindAR tự chuyển sang ảnh cận khác)
 const ONLY_OVERVIEW_MODE = false;
-// 2) Khóa phẳng Z = 0 và oz = 0 để nghiêng nhẹ máy không văng dot khỏi gốc cây
-const FORCE_ZERO_Z = true;
 
-// 3) Cấu hình MindAR: chỉ khóa 1 target mỗi lúc, tăng warmup chống bắt nhầm lá/lóa kính
+// 3) Bộ lọc One Euro gốc của MindAR (giữ lọc chặt cả khi tay dịch chuyển nhẹ)
 const TRACK_MIN_CF = 0.0001;
-const TRACK_BETA = 10;
-const TRACK_WARMUP_FRAMES = 6;
-const TRACK_MISS_FRAMES = 18;
+const TRACK_BETA = 0.005;      // Rất đằm khi dịch nhẹ; tăng lên 0.015 nếu thấy hơi trễ khi lia nhanh
+const TRACK_WARMUP_FRAMES = 5; // Chặn nhận nhầm 1–4 frame lóa kính
+const TRACK_MISS_FRAMES = 22;  // Chịu rung/nhòe nhẹ lâu hơn trước khi nhả ảnh
 
-// 4) Cổng kiểm duyệt ma trận 3D (loại bỏ khung hình méo/lật do phản quang kính trước khi vẽ dot)
-const MAX_ANCHOR_JUMP_PX = 95;     // Tâm khung ảnh nhảy quá 95 px/frame -> nghi lỗi, giữ ma trận cũ
-const MAX_ANGLE_JUMP_DEG = 18;     // Xoay quá 18°/frame -> nghi lật mặt phẳng, giữ ma trận cũ
-const MAX_SCALE_JUMP_RATIO = 1.35; // Phóng/thu đột biến >35%/frame -> nghi lỗi, giữ ma trận cũ
-const POSE_CONFIRM_FRAMES = 5;     // Phải xác nhận 5 khung camera mới liên tiếp mới chấp nhận cú di chuyển lớn
-const MIN_NORMAL_DOT = 0.28;       // Chặn khung ảnh nghiêng quá sát cạnh (>74°) dễ bị lật ngược
+// 4) Kiểm duyệt hình học 2D (chặn các khung hình méo/lật do phản quang kính hồ)
+const MIN_NORMAL_DOT = 0.30;        // Loại khung nghiêng sát cạnh
+const MAX_ASPECT_DISTORTION = 1.38; // Loại khung bị co kéo lệch tỉ lệ ngang/dọc >38%
+const MAX_SKEW_COS = 0.36;          // Loại khung bị xiên méo >21° so với góc vuông 90°
+const MIN_TARGET_PX = 24;           // Loại khung nhỏ bất thường do nhiễu
 
-// 5) Vùng chết & độ mượt ở cấp độ ma trận ảnh gốc (giúp mọi dot khóa cứng thành 1 khối)
-const ANCHOR_DEADZONE_PX = 4.0;
-const ANCHOR_DEADZONE_DEG = 1.2;
-const ANCHOR_DEADZONE_SCALE = 0.015;
-const POSE_POS_ALPHA = 0.42;
-const POSE_POS_ALPHA_FAST = 0.62;
-const POSE_ROT_ALPHA = 0.28;
-const POSE_SCALE_ALPHA = 0.30;
+// 5) Chặn nhảy đột biến (1–2 khung lỗi) nhưng bắt kịp ngay khi di chuyển thật
+const MAX_CENTER_JUMP_PX = 125;
+const MAX_SCALE_JUMP_RATIO = 1.30;
+const MAX_ROLL_JUMP_DEG = 18;
+const SPIKE_CONFIRM_FRAMES = 3;
 
-// 6) Đệm giữ dot ngắn khi rung/chớp mắt
+// 6) Lọc tách biệt 4 bậc tự do: bám nhạy (X, Y), khóa lì độ phóng (Scale) & độ xoay (Roll)
+const POS_MEDIAN_WIN = 3;
+const SCALE_ROLL_MEDIAN_WIN = 5;
+const POS_DEADZONE_PX = 1.6;
+const POS_ALPHA_SLOW = 0.24;   // Dịch nhẹ 1.6–8px: cực êm, triệt rung tay
+const POS_ALPHA_MED = 0.56;    // Dịch vừa 8–26px: bám sát theo cây
+const POS_ALPHA_FAST = 0.86;   // Lia nhanh >26px: bám gần 1:1 không tụt lại
+const SCALE_DEADZONE_RATIO = 0.014; // Chặn dot thở phồng/xẹp khi không tiến/lùi máy
+const SCALE_ALPHA = 0.16;
+const ROLL_DEADZONE_DEG = 1.1;      // Chặn dot lắc vòng cung khi dịch ngang/dọc
+const ROLL_ALPHA = 0.14;
+
+// 7) Đệm giữ dot ngắn khi chớp mắt & khóa chuyển nguồn Toàn hồ <-> Cận
 const DOT_HOLD_MS = 650;
 const DOT_HOLD_FADE_START_MS = 320;
-
-// 7) Khóa chống nhảy khi chuyển Toàn hồ (#0) <-> Cận (#k)
 const SOURCE_SWITCH_LOCK_MS = 650;
 
 // 8) Khóa trễ khung chữ thông tin
@@ -74,15 +82,12 @@ const CARD_LOCK_SETTLE_PX = 2.0;
 const CARD_FAST_ALPHA = 0.85;
 const CARD_SLOW_ALPHA = 0.45;
 
-// Tốc độ đường ziczac (giây)
+// Tốc độ đường ziczac & bảng chúc mừng
 const ZIGZAG_OPEN_DURATION = 0.55;
 const ZIGZAG_CLOSE_DURATION = 0.28;
 const CARD_REVEAL_PROGRESS = 0.65;
-
-// Thời gian hiển thị bảng chúc mừng giữa màn hình (3,8 giây)
 const CONGRATS_DURATION_MS = 3800;
 
-// Khóa cache theo phiên tải trang
 const SESSION_CACHE_KEY = Date.now();
 
 let tankData = null;
@@ -96,7 +101,7 @@ let mindarThree = null;
 let isFrozen = false;
 let is2DMode = false;
 let arStarted = false;
-let debugArLayer = "closeup"; // "closeup" (x,y,z) | "overview" (ox,oy,oz)
+let debugArLayer = "closeup"; // "closeup" (x,y) | "overview" (ox,oy)
 let syncDebugUI = null;
 let updateDebugPanelMode = null;
 let lastFrameTime = performance.now();
@@ -112,41 +117,76 @@ let lastActiveTargetIdx = null;
 let arScene = null;
 let arCamera = null;
 let arRenderer = null;
-let frozenViewProjMatrix = null;
-let frozenCRect = null;
 
 const anchorsByIndex = new Map();
 const discoveredIds = new Set();
 const hiddenViewedIds = new Set();
 let allDiscoveredNotified = false;
 
-const tmpVec = new THREE.Vector3();
-const tmpOrigin = new THREE.Vector3();
+// Biến vector tái sử dụng tránh cấp phát bộ nhớ mỗi khung hình
+const tmpO = new THREE.Vector3();
+const tmpR = new THREE.Vector3();
+const tmpU = new THREE.Vector3();
+const tmpAxisX = new THREE.Vector3();
+const tmpAxisY = new THREE.Vector3();
 const tmpNormal = new THREE.Vector3();
 const tmpCamDir = new THREE.Vector3();
-const tmpPos = new THREE.Vector3();
-const tmpQuat = new THREE.Quaternion();
-const tmpScale = new THREE.Vector3();
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
 }
 
-function getEffectiveZ(rawZ) {
-  return FORCE_ZERO_Z ? 0 : (Number(rawZ) || 0);
+function medianN(arr) {
+  const n = arr.length;
+  if (n === 0) return 0;
+  if (n === 1) return arr[0];
+  if (n === 2) return (arr[0] + arr[1]) * 0.5;
+  const sorted = arr.slice().sort((a, b) => a - b);
+  const mid = n >> 1;
+  return n % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
+}
+
+function wrapAngleDiff(target, current) {
+  let d = target - current;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function wrapAngle(a) {
+  let r = a;
+  while (r > Math.PI) r -= Math.PI * 2;
+  while (r < -Math.PI) r += Math.PI * 2;
+  return r;
+}
+
+// Chiếu điểm phẳng (px, py) từ khung 2D cứng (triệt tiêu hoàn toàn lật Pitch/Yaw)
+function projectPlanarPoint(pose, px, py) {
+  const cosR = Math.cos(pose.roll);
+  const sinR = Math.sin(pose.roll);
+  return {
+    x: pose.cx + pose.scale * (px * cosR + py * sinR),
+    y: pose.cy + pose.scale * (px * sinR - py * cosR),
+  };
 }
 
 function resetAnchorFilter(st) {
-  st.hasFilteredPose = false;
-  st.hasRawPose = false;
-  st.lastOriginX = null;
-  st.lastOriginY = null;
-  st.lastValidScale = null;
+  st.hasPose = false;
+  st.fCx = 0;
+  st.fCy = 0;
+  st.fScale = 0;
+  st.fRoll = 0;
+  st.lastRawCx = null;
+  st.lastRawCy = null;
+  st.lastRawScale = null;
+  st.lastRawRoll = null;
+  st.histCx = [];
+  st.histCy = [];
+  st.histScale = [];
+  st.histRoll = [];
   st.spikeCount = 0;
   st.lastSpikeAt = 0;
-  st.lastAngleDelta = 0;
-  st.lastOriginDelta = 0;
 }
 
 function gentleVibrate(ms = 10) {
@@ -296,7 +336,7 @@ function isItemHiddenCompleted(it) {
   return !isDebug && hiddenViewedIds.has(it.data.id) && it.data.id !== selectedId;
 }
 
-function getFrameMismatchTag() {
+function getFrameInfoTag() {
   if (!arRenderer) return "";
   const vid = arContainer.querySelector("video");
   if (!vid || vid.readyState < 2) return "";
@@ -317,33 +357,35 @@ function getFrameMismatchTag() {
 function updateDebugSubtitle() {
   if (!isDebug || !tankData) return;
   if (is2DMode) {
-    el("tankSubtitle").textContent = "DEBUG 2D v13 · Kéo x2d / y2d để đặt chấm chuẩn";
+    el("tankSubtitle").textContent = "DEBUG 2D v14 · Kéo x2d / y2d để đặt chấm chuẩn";
     return;
   }
   const active = [];
   let totalRej = 0;
-  let maxAng = 0;
-  let maxOff = 0;
+  let activeScale = 0;
+  let activeRollDeg = 0;
   for (const st of anchorsByIndex.values()) {
     totalRej += st.rejectedCount;
     if (isFrozen ? st.wasFrozenTracking : st.isTracking) {
       active.push(st.idx === overviewIdx ? `#${st.idx}(TOÀN)` : `#${st.idx}(CẬN)`);
-      maxAng = Math.max(maxAng, st.lastAngleDelta || 0);
-      maxOff = Math.max(maxOff, st.lastOriginDelta || 0);
+      if (st.hasPose) {
+        activeScale = st.fScale;
+        activeRollDeg = THREE.MathUtils.radToDeg(st.fRoll);
+      }
     }
   }
-  const mismatch = getFrameMismatchTag();
+  const infoTag = getFrameInfoTag();
   if (active.length > 0) {
     el("tankSubtitle").textContent =
-      `LIVE v13 ${active.join(",")} | sw:${targetSwitchCount} rej:${totalRej} ang:${maxAng.toFixed(1)}° off:${Math.round(maxOff)}px${mismatch}`;
+      `LIVE v14 ${active.join(",")} | sw:${targetSwitchCount} rej:${totalRej} sc:${Math.round(activeScale)} r:${activeRollDeg.toFixed(1)}°${infoTag}`;
   } else if (hasVisibleDotsOnScreen() && !isFrozen) {
-    el("tankSubtitle").textContent = `HOLD v13 | sw:${targetSwitchCount} rej:${totalRej}${mismatch}`;
+    el("tankSubtitle").textContent = `HOLD v14 | sw:${targetSwitchCount} rej:${totalRej}${infoTag}`;
   } else if (isFrozen) {
-    el("tankSubtitle").textContent = `GHIM v13 · Kéo thanh trượt đặt tọa độ${FORCE_ZERO_Z ? " (Z=0)" : ""}${mismatch}`;
+    el("tankSubtitle").textContent = `GHIM v14 · Kéo thanh trượt đặt tọa độ phẳng${infoTag}`;
   } else {
     const ovNote = overviewIdx !== null ? `chờ #${overviewIdx}` : "không có overview";
     el("tankSubtitle").textContent =
-      `DEBUG v13 · Chưa bắt ảnh (${ovNote})${ONLY_OVERVIEW_MODE ? " · CHỈ TOÀN HỒ" : ""}${mismatch}`;
+      `DEBUG v14 · Chưa bắt ảnh (${ovNote})${ONLY_OVERVIEW_MODE ? " · CHỈ TOÀN HỒ" : ""}${infoTag}`;
   }
 }
 
@@ -356,177 +398,229 @@ function projectFrozenItem(it) {
     }
     return false;
   }
-  if (!frozenViewProjMatrix || !frozenCRect || !it.frozenSource) return false;
+  if (!it.frozenSource) return false;
 
-  let mat = null;
+  let pose = null;
   let px = 0;
   let py = 0;
-  let pz = 0;
 
   if (it.frozenSource === "closeup") {
     const st = anchorsByIndex.get(it.targetIndex);
-    if (!st || !st.frozenMatrix) return false;
-    mat = st.frozenMatrix;
+    if (!st || !st.frozenPose) return false;
+    pose = st.frozenPose;
     px = Number(it.data.x) || 0;
     py = Number(it.data.y) || 0;
-    pz = getEffectiveZ(it.data.z);
   } else if (it.frozenSource === "overview" && overviewIdx !== null) {
     const ovSt = anchorsByIndex.get(overviewIdx);
-    if (!ovSt || !ovSt.frozenMatrix) return false;
-    mat = ovSt.frozenMatrix;
+    if (!ovSt || !ovSt.frozenPose) return false;
+    pose = ovSt.frozenPose;
     const useCloseCoords = it.targetIndex === overviewIdx;
     px = Number(useCloseCoords ? it.data.x : it.data.ox) || 0;
     py = Number(useCloseCoords ? it.data.y : it.data.oy) || 0;
-    pz = getEffectiveZ(useCloseCoords ? it.data.z : it.data.oz);
   } else {
     return false;
   }
 
-  tmpVec.set(px, py, pz).applyMatrix4(mat).applyMatrix4(frozenViewProjMatrix);
-
-  if (tmpVec.z >= -1 && tmpVec.z <= 1) {
-    it.sx = frozenCRect.left + (tmpVec.x * 0.5 + 0.5) * frozenCRect.width;
-    it.sy = frozenCRect.top + (-tmpVec.y * 0.5 + 0.5) * frozenCRect.height;
-    return true;
-  }
-  return false;
+  const pt = projectPlanarPoint(pose, px, py);
+  it.sx = pt.x;
+  it.sy = pt.y;
+  return true;
 }
 
-// Cập nhật và kiểm duyệt ma trận 3D của anchor (loại bỏ khung lật/méo do phản quang kính)
-function updateFilteredAnchorPose(st, camera, cRect, dtAr, now) {
-  st.anchor.group.matrixWorld.decompose(tmpPos, tmpQuat, tmpScale);
+// ============================================================================
+// TRÍCH XUẤT & KHÓA CỨNG KHUNG PHẲNG 2D TỪ ANCHOR (TRIỆT TIÊU LẬT PITCH/YAW)
+// ============================================================================
+function updatePlanarAnchorPose(st, camera, cRect, dtAr, now) {
+  const mat = st.anchor.group.matrixWorld;
 
-  const avgScale =
-    (Math.abs(tmpScale.x) + Math.abs(tmpScale.y) + Math.abs(tmpScale.z)) / 3;
+  // Lấy 3 điểm chuẩn trên mặt phẳng ảnh gốc (Z = 0): Tâm, Cạnh phải, Cạnh trên
+  tmpO.set(0, 0, 0).applyMatrix4(mat);
+  tmpR.set(0.5, 0, 0).applyMatrix4(mat);
+  tmpU.set(0, 0.5, 0).applyMatrix4(mat);
 
-  // Kiểm tra tính hợp lệ vật lý (chặn ma trận NaN, rỗng, lật mặt cạnh)
-  if (
-    !Number.isFinite(tmpPos.x) ||
-    !Number.isFinite(tmpPos.y) ||
-    !Number.isFinite(tmpPos.z) ||
-    !Number.isFinite(avgScale) ||
-    avgScale <= 0
-  ) {
+  // Kiểm tra hướng pháp tuyến (loại khung bị lật nghiêng sát cạnh)
+  tmpAxisX.subVectors(tmpR, tmpO);
+  tmpAxisY.subVectors(tmpU, tmpO);
+  tmpNormal.crossVectors(tmpAxisX, tmpAxisY);
+  if (tmpNormal.lengthSq() < 1e-10) {
     st.rejectedCount += 1;
-    return st.hasFilteredPose;
+    return st.hasPose;
   }
-
-  tmpOrigin.copy(tmpPos).project(camera);
-  if (tmpOrigin.z < -1 || tmpOrigin.z > 1) {
-    st.rejectedCount += 1;
-    return st.hasFilteredPose;
-  }
-
-  tmpNormal.set(0, 0, 1).applyQuaternion(tmpQuat).normalize();
+  tmpNormal.normalize();
   tmpCamDir.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
   if (Math.abs(tmpNormal.dot(tmpCamDir)) < MIN_NORMAL_DOT) {
     st.rejectedCount += 1;
-    return st.hasFilteredPose;
+    return st.hasPose;
   }
 
-  const ox = cRect.left + (tmpOrigin.x * 0.5 + 0.5) * cRect.width;
-  const oy = cRect.top + (-tmpOrigin.y * 0.5 + 0.5) * cRect.height;
+  tmpO.project(camera);
+  tmpR.project(camera);
+  tmpU.project(camera);
 
-  // Khung hợp lệ đầu tiên: khởi tạo khóa chuẩn
-  if (!st.hasFilteredPose) {
-    st.filteredPos.copy(tmpPos);
-    st.filteredQuat.copy(tmpQuat);
-    st.filteredScale.copy(tmpScale);
-    st.filteredMatrix.compose(st.filteredPos, st.filteredQuat, st.filteredScale);
-    st.lastRawPos.copy(tmpPos);
-    st.lastRawQuat.copy(tmpQuat);
-    st.hasRawPose = true;
-    st.lastOriginX = ox;
-    st.lastOriginY = oy;
-    st.lastValidScale = avgScale;
-    st.hasFilteredPose = true;
+  if (
+    tmpO.z < -1 || tmpO.z > 1 ||
+    tmpR.z < -1 || tmpR.z > 1 ||
+    tmpU.z < -1 || tmpU.z > 1 ||
+    !Number.isFinite(tmpO.x) || !Number.isFinite(tmpO.y) ||
+    !Number.isFinite(tmpR.x) || !Number.isFinite(tmpR.y) ||
+    !Number.isFinite(tmpU.x) || !Number.isFinite(tmpU.y)
+  ) {
+    st.rejectedCount += 1;
+    return st.hasPose;
+  }
+
+  const rawCx = cRect.left + (tmpO.x * 0.5 + 0.5) * cRect.width;
+  const rawCy = cRect.top + (-tmpO.y * 0.5 + 0.5) * cRect.height;
+  const rx = cRect.left + (tmpR.x * 0.5 + 0.5) * cRect.width;
+  const ry = cRect.top + (-tmpR.y * 0.5 + 0.5) * cRect.height;
+  const ux = cRect.left + (tmpU.x * 0.5 + 0.5) * cRect.width;
+  const uy = cRect.top + (-tmpU.y * 0.5 + 0.5) * cRect.height;
+
+  const vrx = rx - rawCx;
+  const vry = ry - rawCy;
+  const vux = ux - rawCx;
+  const vuy = uy - rawCy;
+
+  const lenR = Math.hypot(vrx, vry);
+  const lenU = Math.hypot(vux, vuy);
+  if (lenR < MIN_TARGET_PX || lenU < MIN_TARGET_PX) {
+    st.rejectedCount += 1;
+    return st.hasPose;
+  }
+
+  // Kiểm duyệt độ méo hình học: loại bỏ khung bị phản quang kính kéo méo hoặc lật gương
+  const aspectDistortion = Math.max(lenR / lenU, lenU / lenR);
+  const cosOrtho = Math.abs((vrx * vux + vry * vuy) / (lenR * lenU));
+  const cross2D = vrx * vuy - vry * vux; // Phải < 0 vì trục Y màn hình hướng xuống
+  if (aspectDistortion > MAX_ASPECT_DISTORTION || cosOrtho > MAX_SKEW_COS || cross2D >= 0) {
+    st.rejectedCount += 1;
+    return st.hasPose;
+  }
+
+  // Quy đổi về 4 thông số cứng thuần 2D (tâm X, tâm Y, kích thước tổng, góc xoay phẳng)
+  const rawScale = lenR + lenU;
+  const dirX = vrx / lenR + (-vuy) / lenU;
+  const dirY = vry / lenR + vux / lenU;
+  const rawRoll = Math.atan2(dirY, dirX);
+
+  // Khung hợp lệ đầu tiên: khởi tạo ngay
+  if (!st.hasPose) {
+    st.fCx = rawCx;
+    st.fCy = rawCy;
+    st.fScale = rawScale;
+    st.fRoll = rawRoll;
+    st.lastRawCx = rawCx;
+    st.lastRawCy = rawCy;
+    st.lastRawScale = rawScale;
+    st.lastRawRoll = rawRoll;
+    st.histCx = [rawCx];
+    st.histCy = [rawCy];
+    st.histScale = [rawScale];
+    st.histRoll = [rawRoll];
     st.spikeCount = 0;
+    st.hasPose = true;
     return true;
   }
 
-  // Tránh đếm trùng cùng 1 khung hình camera trên màn hình 120Hz
-  const rawMoved =
-    !st.hasRawPose ||
-    tmpPos.distanceTo(st.lastRawPos) > 1e-4 ||
-    st.lastRawQuat.angleTo(tmpQuat) > 1e-4;
+  // Chống đếm trùng cùng 1 khung hình camera trên màn hình 120Hz
+  const rawChanged =
+    Math.hypot(rawCx - st.lastRawCx, rawCy - st.lastRawCy) > 0.05 ||
+    Math.abs(rawScale - st.lastRawScale) > 0.05 ||
+    Math.abs(wrapAngleDiff(rawRoll, st.lastRawRoll)) > 0.0005;
 
-  if (!rawMoved) return true;
+  if (!rawChanged) return true;
 
-  const originJump = Math.hypot(ox - st.lastOriginX, oy - st.lastOriginY);
-  const angleJumpDeg = THREE.MathUtils.radToDeg(st.filteredQuat.angleTo(tmpQuat));
-  const scaleRatio = Math.max(avgScale / st.lastValidScale, st.lastValidScale / avgScale);
+  const centerJump = Math.hypot(rawCx - st.fCx, rawCy - st.fCy);
+  const scaleRatio = Math.max(rawScale / st.fScale, st.fScale / rawScale);
+  const rollJumpDeg = Math.abs(THREE.MathUtils.radToDeg(wrapAngleDiff(rawRoll, st.fRoll)));
 
-  st.lastAngleDelta = angleJumpDeg;
-  st.lastOriginDelta = originJump;
-
-  // Phát hiện cú nhảy đột biến do lóa kính hoặc nhận nhầm mảng rêu
+  // Chặn khung nhảy đột biến (1–2 frame nhiễu)
   if (
-    originJump > MAX_ANCHOR_JUMP_PX ||
-    angleJumpDeg > MAX_ANGLE_JUMP_DEG ||
-    scaleRatio > MAX_SCALE_JUMP_RATIO
+    centerJump > MAX_CENTER_JUMP_PX ||
+    scaleRatio > MAX_SCALE_JUMP_RATIO ||
+    rollJumpDeg > MAX_ROLL_JUMP_DEG
   ) {
     if (now - st.lastSpikeAt >= 28) {
       st.spikeCount += 1;
       st.lastSpikeAt = now;
     }
     st.rejectedCount += 1;
-    if (st.spikeCount < POSE_CONFIRM_FRAMES) {
-      return true; // Giữ nguyên ma trận hợp lệ cũ
+    if (st.spikeCount < SPIKE_CONFIRM_FRAMES) {
+      return true;
     }
-    // Đủ 5 khung camera mới xác nhận người dùng thực sự dời máy xa -> cập nhật khóa mới
-    st.filteredPos.copy(tmpPos);
-    st.filteredQuat.copy(tmpQuat);
-    st.filteredScale.copy(tmpScale);
-    st.filteredMatrix.compose(st.filteredPos, st.filteredQuat, st.filteredScale);
-    st.lastOriginX = ox;
-    st.lastOriginY = oy;
-    st.lastValidScale = avgScale;
-    st.lastRawPos.copy(tmpPos);
-    st.lastRawQuat.copy(tmpQuat);
+    // Xác nhận di chuyển nhanh thật -> khóa ngay vị trí mới
+    st.fCx = rawCx;
+    st.fCy = rawCy;
+    st.fScale = rawScale;
+    st.fRoll = rawRoll;
+    st.lastRawCx = rawCx;
+    st.lastRawCy = rawCy;
+    st.lastRawScale = rawScale;
+    st.lastRawRoll = rawRoll;
+    st.histCx = [rawCx];
+    st.histCy = [rawCy];
+    st.histScale = [rawScale];
+    st.histRoll = [rawRoll];
     st.spikeCount = 0;
     return true;
   }
 
   st.spikeCount = 0;
-  st.lastRawPos.copy(tmpPos);
-  st.lastRawQuat.copy(tmpQuat);
+  st.lastRawCx = rawCx;
+  st.lastRawCy = rawCy;
+  st.lastRawScale = rawScale;
+  st.lastRawRoll = rawRoll;
 
-  // Vùng chết ở cấp độ ma trận: rung nhẹ hơn ngưỡng -> đóng đinh 0 px toàn bộ dot
-  if (
-    originJump <= ANCHOR_DEADZONE_PX &&
-    angleJumpDeg <= ANCHOR_DEADZONE_DEG &&
-    scaleRatio <= 1 + ANCHOR_DEADZONE_SCALE
-  ) {
-    return true;
+  // Đẩy vào cửa sổ trung vị (khi lia nhanh thì xóa đuôi vị trí để bám sát tức thì)
+  if (centerJump > 26) {
+    st.histCx = [rawCx];
+    st.histCy = [rawCy];
+  } else {
+    st.histCx.push(rawCx);
+    st.histCy.push(rawCy);
+    if (st.histCx.length > POS_MEDIAN_WIN) st.histCx.shift();
+    if (st.histCy.length > POS_MEDIAN_WIN) st.histCy.shift();
   }
 
-  // Dịch chuyển mượt và đồng bộ tuyệt đối cho cả cụm dot
-  const pAlpha = originJump > 22 ? POSE_POS_ALPHA_FAST : POSE_POS_ALPHA;
-  const pFactor = clamp(1 - Math.pow(1 - pAlpha, dtAr * 60), 0, 1);
-  const rFactor = clamp(1 - Math.pow(1 - POSE_ROT_ALPHA, dtAr * 60), 0, 1);
-  const sFactor = clamp(1 - Math.pow(1 - POSE_SCALE_ALPHA, dtAr * 60), 0, 1);
+  const unwrappedRoll = st.fRoll + wrapAngleDiff(rawRoll, st.fRoll);
+  st.histScale.push(rawScale);
+  st.histRoll.push(unwrappedRoll);
+  if (st.histScale.length > SCALE_ROLL_MEDIAN_WIN) st.histScale.shift();
+  if (st.histRoll.length > SCALE_ROLL_MEDIAN_WIN) st.histRoll.shift();
 
-  st.filteredPos.lerp(tmpPos, pFactor);
-  if (st.filteredQuat.dot(tmpQuat) < 0) {
-    tmpQuat.set(-tmpQuat.x, -tmpQuat.y, -tmpQuat.z, -tmpQuat.w);
+  const medCx = medianN(st.histCx);
+  const medCy = medianN(st.histCy);
+  const medScale = medianN(st.histScale);
+  const medRoll = medianN(st.histRoll);
+
+  // 1) Cập nhật vị trí (X, Y): bám linh hoạt theo tốc độ tay
+  const posDist = Math.hypot(medCx - st.fCx, medCy - st.fCy);
+  if (posDist > POS_DEADZONE_PX) {
+    const pAlpha =
+      posDist > 26 ? POS_ALPHA_FAST : posDist > 8 ? POS_ALPHA_MED : POS_ALPHA_SLOW;
+    const pFactor = clamp(1 - Math.pow(1 - pAlpha, dtAr * 60), 0, 1);
+    st.fCx += (medCx - st.fCx) * pFactor;
+    st.fCy += (medCy - st.fCy) * pFactor;
   }
-  st.filteredQuat.slerp(tmpQuat, rFactor);
-  st.filteredScale.lerp(tmpScale, sFactor);
-  st.filteredMatrix.compose(st.filteredPos, st.filteredQuat, st.filteredScale);
 
-  tmpOrigin.copy(st.filteredPos).project(camera);
-  st.lastOriginX = cRect.left + (tmpOrigin.x * 0.5 + 0.5) * cRect.width;
-  st.lastOriginY = cRect.top + (-tmpOrigin.y * 0.5 + 0.5) * cRect.height;
-  st.lastValidScale =
-    (Math.abs(st.filteredScale.x) +
-      Math.abs(st.filteredScale.y) +
-      Math.abs(st.filteredScale.z)) /
-    3;
+  // 2) Cập nhật độ phóng (Scale): khóa lì chống phồng/xẹp khi dịch trái/phải/lên/xuống
+  const scaleDiffRatio = Math.abs(medScale - st.fScale) / st.fScale;
+  if (scaleDiffRatio > SCALE_DEADZONE_RATIO) {
+    const sFactor = clamp(1 - Math.pow(1 - SCALE_ALPHA, dtAr * 60), 0, 1);
+    st.fScale += (medScale - st.fScale) * sFactor;
+  }
+
+  // 3) Cập nhật độ xoay phẳng (Roll): khóa lì chống lắc vòng cung
+  const rollDiff = wrapAngleDiff(medRoll, st.fRoll);
+  if (Math.abs(THREE.MathUtils.radToDeg(rollDiff)) > ROLL_DEADZONE_DEG) {
+    const rFactor = clamp(1 - Math.pow(1 - ROLL_ALPHA, dtAr * 60), 0, 1);
+    st.fRoll = wrapAngle(st.fRoll + rollDiff * rFactor);
+  }
 
   return true;
 }
 
-// Camera sắc nét tối đa 1920×1080 (Full HD), tự hạ 1280×720 nếu máy không hỗ trợ
+// Camera HD 1280×720 sắc nét & giữ tốc độ tracking cao + lấy nét liên tục
 function installBalancedFastCameraPatch() {
   if (
     window._arFastCamPatched ||
@@ -742,8 +836,7 @@ function buildOverlayElements() {
     return {
       data: p,
       targetIndex,
-      node: new THREE.Object3D(),
-      overviewNode: hasOverviewNode ? new THREE.Object3D() : null,
+      overviewNode: hasOverviewNode,
       activeSource: null,
       frozenSource: null,
       frozenScreenX: null,
@@ -766,9 +859,6 @@ function buildOverlayElements() {
 
   if (isDebug && dbgDotStatus) {
     const overlap = overviewIdx !== null && items.some((it) => it.targetIndex === overviewIdx);
-    const hasNonZeroZ =
-      FORCE_ZERO_Z &&
-      items.some((it) => Math.abs(Number(it.data.z) || 0) > 0.01 || Math.abs(Number(it.data.oz) || 0) > 0.01);
     if (overviewIdx === null) {
       dbgDotStatus.hidden = false;
       dbgDotStatus.textContent =
@@ -779,10 +869,7 @@ function buildOverlayElements() {
         `Lưu ý: có loài trùng targetIndex với ảnh toàn hồ (#${overviewIdx}). Hãy đặt #0 = toàn hồ, loài = #1..#${items.length}.`;
     } else if (ONLY_OVERVIEW_MODE) {
       dbgDotStatus.hidden = false;
-      dbgDotStatus.textContent = "Đang bật ONLY_OVERVIEW_MODE (khóa duy nhất ảnh Toàn hồ #0).";
-    } else if (hasNonZeroZ) {
-      dbgDotStatus.hidden = false;
-      dbgDotStatus.textContent = "Phát hiện Z/oz khác 0 trong plants.json — bản v13 đã tự ép phẳng về 0 để chống văng dot.";
+      dbgDotStatus.textContent = "Đang bật ONLY_OVERVIEW_MODE (khóa cứng duy nhất ảnh Toàn hồ #0).";
     }
   }
 
@@ -1175,7 +1262,7 @@ function animateOverlay() {
   requestAnimationFrame(animateOverlay);
 }
 
-// 7. Khởi động Camera WebAR (v13: Full HD 1080p + maxTrack = 1 + lọc/kiểm duyệt ma trận 3D anchor)
+// 7. Khởi động Camera WebAR (v14: Khóa Phẳng Cứng + MindAR beta=0.005 + HD 720p mượt)
 async function startAR() {
   if (!tankData) {
     statusText.textContent = "Chưa tải được dữ liệu plants.json.";
@@ -1185,8 +1272,6 @@ async function startAR() {
   startBtn.disabled = true;
   arContainer.innerHTML = "";
   anchorsByIndex.clear();
-  frozenViewProjMatrix = null;
-  frozenCRect = null;
   targetSwitchCount = 0;
   lastActiveTargetIdx = null;
 
@@ -1220,7 +1305,7 @@ async function startAR() {
     mindarThree = new MindARThree({
       container: arContainer,
       imageTargetSrc: targetUrl,
-      maxTrack: 1, // Chỉ khóa 1 ảnh duy nhất mỗi lúc để dứt điểm tình trạng 2 ảnh đá nhau
+      maxTrack: 1,
       uiLoading: "no",
       uiScanning: "no",
       uiError: "no",
@@ -1242,50 +1327,26 @@ async function startAR() {
         idx,
         anchor,
         isTracking: false,
-        hasFilteredPose: false,
-        filteredPos: new THREE.Vector3(),
-        filteredQuat: new THREE.Quaternion(),
-        filteredScale: new THREE.Vector3(1, 1, 1),
-        filteredMatrix: new THREE.Matrix4(),
-        lastRawPos: new THREE.Vector3(),
-        lastRawQuat: new THREE.Quaternion(),
-        hasRawPose: false,
-        lastOriginX: null,
-        lastOriginY: null,
-        lastValidScale: null,
+        hasPose: false,
+        fCx: 0,
+        fCy: 0,
+        fScale: 0,
+        fRoll: 0,
+        lastRawCx: null,
+        lastRawCy: null,
+        lastRawScale: null,
+        lastRawRoll: null,
+        histCx: [],
+        histCy: [],
+        histScale: [],
+        histRoll: [],
         spikeCount: 0,
         lastSpikeAt: 0,
         rejectedCount: 0,
-        lastAngleDelta: 0,
-        lastOriginDelta: 0,
-        frozenMatrix: null,
+        frozenPose: null,
         wasFrozenTracking: false,
       };
       anchorsByIndex.set(idx, state);
-
-      items
-        .filter((it) => it.targetIndex === idx)
-        .forEach((it) => {
-          it.node.position.set(
-            Number(it.data.x) || 0,
-            Number(it.data.y) || 0,
-            getEffectiveZ(it.data.z)
-          );
-          anchor.group.add(it.node);
-        });
-
-      if (overviewIdx !== null && idx === overviewIdx) {
-        items.forEach((it) => {
-          if (it.overviewNode) {
-            it.overviewNode.position.set(
-              Number(it.data.ox) || 0,
-              Number(it.data.oy) || 0,
-              getEffectiveZ(it.data.oz)
-            );
-            anchor.group.add(it.overviewNode);
-          }
-        });
-      }
 
       anchor.onTargetFound = () => {
         if (lastActiveTargetIdx !== null && lastActiveTargetIdx !== idx) {
@@ -1389,11 +1450,11 @@ async function startAR() {
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
       const cRect = renderer.domElement.getBoundingClientRect();
 
-      // Bước 1: Kiểm duyệt và lọc cứng ma trận 3D của mọi anchor đang tracking
+      // Bước 1: Trích xuất khung 2D cứng (tâm, kích thước, độ xoay phẳng) cho mọi anchor đang tracking
       const validStates = new Map();
       for (const st of anchorsByIndex.values()) {
         if (!st.isTracking) continue;
-        if (updateFilteredAnchorPose(st, camera, cRect, dtAr, now)) {
+        if (updatePlanarAnchorPose(st, camera, cRect, dtAr, now)) {
           validStates.set(st.idx, st);
         }
       }
@@ -1403,7 +1464,7 @@ async function startAR() {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
 
-      // Bước 2: Chiếu mọi dot từ cùng một ma trận đã khóa cứng (di chuyển thành 1 khối thống nhất)
+      // Bước 2: Đặt tất cả dot theo cùng một khung phẳng cứng (dính chặt thành 1 khối thống nhất)
       items.forEach((it) => {
         const closeSt = validStates.get(it.targetIndex);
         const closeLive = Boolean(closeSt && it.targetIndex !== overviewIdx);
@@ -1419,7 +1480,6 @@ async function startAR() {
         let source = null;
         let px = 0;
         let py = 0;
-        let pz = 0;
 
         if (
           closeLive &&
@@ -1431,14 +1491,12 @@ async function startAR() {
           source = "closeup";
           px = Number(it.data.x) || 0;
           py = Number(it.data.y) || 0;
-          pz = getEffectiveZ(it.data.z);
         } else if (ovLive) {
           targetState = ovSt;
           source = "overview";
           const useCloseCoords = it.targetIndex === overviewIdx;
           px = Number(useCloseCoords ? it.data.x : it.data.ox) || 0;
           py = Number(useCloseCoords ? it.data.y : it.data.oy) || 0;
-          pz = getEffectiveZ(useCloseCoords ? it.data.z : it.data.oz);
         }
 
         if (!targetState) {
@@ -1446,16 +1504,18 @@ async function startAR() {
           return;
         }
 
-        tmpVec.set(px, py, pz).applyMatrix4(targetState.filteredMatrix).project(camera);
-        if (tmpVec.z < -1 || tmpVec.z > 1) {
-          it.isLiveNow = false;
-          return;
-        }
+        const pt = projectPlanarPoint(
+          {
+            cx: targetState.fCx,
+            cy: targetState.fCy,
+            scale: targetState.fScale,
+            roll: targetState.fRoll,
+          },
+          px,
+          py
+        );
 
-        const rawX = cRect.left + (tmpVec.x * 0.5 + 0.5) * cRect.width;
-        const rawY = cRect.top + (-tmpVec.y * 0.5 + 0.5) * cRect.height;
-
-        if (rawX < -margin || rawX > vw + margin || rawY < -margin || rawY > vh + margin) {
+        if (pt.x < -margin || pt.x > vw + margin || pt.y < -margin || pt.y > vh + margin) {
           it.isLiveNow = false;
           return;
         }
@@ -1463,8 +1523,8 @@ async function startAR() {
         it.activeSource = source;
         it.isLiveNow = true;
         it.lastSeenAt = now;
-        it.sx = rawX;
-        it.sy = rawY;
+        it.sx = pt.x;
+        it.sy = pt.y;
       });
     });
   } catch (err) {
@@ -1499,45 +1559,34 @@ freezeBtn.addEventListener("click", () => {
     freezeCanvas.hidden = false;
     isFrozen = true;
 
-    if (arScene && arCamera && arRenderer) {
-      arScene.updateMatrixWorld(true);
-      arCamera.updateMatrixWorld(true);
-      arCamera.matrixWorldInverse.copy(arCamera.matrixWorld).invert();
-      frozenViewProjMatrix = new THREE.Matrix4().multiplyMatrices(
-        arCamera.projectionMatrix,
-        arCamera.matrixWorldInverse
-      );
-      frozenCRect = arRenderer.domElement.getBoundingClientRect();
-
-      for (const st of anchorsByIndex.values()) {
-        st.wasFrozenTracking = st.isTracking;
-        st.frozenMatrix = st.isTracking
-          ? (st.hasFilteredPose ? st.filteredMatrix.clone() : st.anchor.group.matrixWorld.clone())
-          : null;
-      }
-
-      const ovSt = overviewIdx !== null ? anchorsByIndex.get(overviewIdx) : null;
-      items.forEach((it) => {
-        const closeSt = anchorsByIndex.get(it.targetIndex);
-        if (closeSt && closeSt.wasFrozenTracking && it.targetIndex !== overviewIdx) {
-          it.frozenSource = "closeup";
-          it.frozenScreenX = it.sx;
-          it.frozenScreenY = it.sy;
-        } else if (ovSt && ovSt.wasFrozenTracking && (it.overviewNode || it.targetIndex === overviewIdx)) {
-          it.frozenSource = "overview";
-          it.frozenScreenX = it.sx;
-          it.frozenScreenY = it.sy;
-        } else if (it.sx !== null && it.sy !== null) {
-          it.frozenSource = "screen";
-          it.frozenScreenX = it.sx;
-          it.frozenScreenY = it.sy;
-        } else {
-          it.frozenSource = null;
-          it.frozenScreenX = null;
-          it.frozenScreenY = null;
-        }
-      });
+    for (const st of anchorsByIndex.values()) {
+      st.wasFrozenTracking = st.isTracking && st.hasPose;
+      st.frozenPose = st.wasFrozenTracking
+        ? { cx: st.fCx, cy: st.fCy, scale: st.fScale, roll: st.fRoll }
+        : null;
     }
+
+    const ovSt = overviewIdx !== null ? anchorsByIndex.get(overviewIdx) : null;
+    items.forEach((it) => {
+      const closeSt = anchorsByIndex.get(it.targetIndex);
+      if (closeSt && closeSt.wasFrozenTracking && it.targetIndex !== overviewIdx) {
+        it.frozenSource = "closeup";
+        it.frozenScreenX = it.sx;
+        it.frozenScreenY = it.sy;
+      } else if (ovSt && ovSt.wasFrozenTracking && (it.overviewNode || it.targetIndex === overviewIdx)) {
+        it.frozenSource = "overview";
+        it.frozenScreenX = it.sx;
+        it.frozenScreenY = it.sy;
+      } else if (it.sx !== null && it.sy !== null) {
+        it.frozenSource = "screen";
+        it.frozenScreenX = it.sx;
+        it.frozenScreenY = it.sy;
+      } else {
+        it.frozenSource = null;
+        it.frozenScreenX = null;
+        it.frozenScreenY = null;
+      }
+    });
 
     freezeBtn.textContent = "Tiếp tục quét";
     freezeBtn.classList.add("active");
@@ -1548,11 +1597,9 @@ freezeBtn.addEventListener("click", () => {
   } else {
     freezeCanvas.hidden = true;
     isFrozen = false;
-    frozenViewProjMatrix = null;
-    frozenCRect = null;
 
     for (const st of anchorsByIndex.values()) {
-      st.frozenMatrix = null;
+      st.frozenPose = null;
       st.wasFrozenTracking = false;
       resetAnchorFilter(st);
     }
@@ -1667,7 +1714,7 @@ function setupDebugPanel() {
   const valY2d = el("valY2d");
 
   panel.hidden = false;
-  slZ.disabled = FORCE_ZERO_Z;
+  slZ.disabled = true;
 
   const loadSelected = () => {
     const it = items.find((i) => i.data.id === select.value);
@@ -1676,13 +1723,12 @@ function setupDebugPanel() {
     const useOverview = overviewIdx !== null && debugArLayer === "overview" && it.overviewNode;
     const x = Number(useOverview ? it.data.ox : it.data.x) || 0;
     const y = Number(useOverview ? it.data.oy : it.data.y) || 0;
-    const z = Number(useOverview ? it.data.oz : it.data.z) || 0;
     slX.value = x;
     slY.value = y;
-    slZ.value = FORCE_ZERO_Z ? 0 : z;
+    slZ.value = 0;
     valX.textContent = x.toFixed(3);
     valY.textContent = y.toFixed(3);
-    valZ.textContent = FORCE_ZERO_Z ? "0.000 (đã khóa)" : z.toFixed(3);
+    valZ.textContent = "0.000 (khóa phẳng)";
 
     const x2d = Number(it.data.x2d) || 0;
     const y2d = Number(it.data.y2d) || 0;
@@ -1734,21 +1780,18 @@ function setupDebugPanel() {
     if (!it) return;
     const vx = parseFloat(slX.value) || 0;
     const vy = parseFloat(slY.value) || 0;
-    const vz = FORCE_ZERO_Z ? 0 : (parseFloat(slZ.value) || 0);
     valX.textContent = vx.toFixed(3);
     valY.textContent = vy.toFixed(3);
-    valZ.textContent = FORCE_ZERO_Z ? "0.000 (đã khóa)" : vz.toFixed(3);
+    valZ.textContent = "0.000 (khóa phẳng)";
 
     if (overviewIdx !== null && debugArLayer === "overview" && it.overviewNode) {
       it.data.ox = vx;
       it.data.oy = vy;
-      it.data.oz = vz;
-      it.overviewNode.position.set(vx, vy, vz);
+      it.data.oz = 0;
     } else {
       it.data.x = vx;
       it.data.y = vy;
-      it.data.z = vz;
-      it.node.position.set(vx, vy, vz);
+      it.data.z = 0;
     }
 
     if (isFrozen && !is2DMode) {
@@ -1766,7 +1809,7 @@ function setupDebugPanel() {
   };
 
   select.addEventListener("change", loadSelected);
-  [slX, slY, slZ].forEach((s) => s.addEventListener("input", applyArSliders));
+  [slX, slY].forEach((s) => s.addEventListener("input", applyArSliders));
   [slX2d, slY2d].forEach((s) => s.addEventListener("input", apply2DSliders));
 
   el("dbgCopy").addEventListener("click", async () => {
