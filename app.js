@@ -29,30 +29,38 @@ const statusText = el("statusText");
 const plantCard = el("plantCard");
 const inAppWarning = el("inAppWarning");
 
-// --- CẤU HÌNH GHIM CHẶT DOT (v10) ---
-// TRACK_MIN_CF: càng nhỏ càng đứng yên vững (giảm rung vi mô khi cầm tĩnh)
-const TRACK_MIN_CF = 0.0005;
-// TRACK_BETA: tăng để khi lia máy dot dính sát cây ngay, không trượt trễ phía sau
-const TRACK_BETA = 15;
-// Số khung hình xác nhận liên tiếp trước khi hiện dot (chặn nhận nhầm làm nhảy dot)
-const TRACK_WARMUP_FRAMES = 5;
-// Số khung hình chịu rung/nhòe nhẹ trước khi nhả target
-const TRACK_MISS_FRAMES = 15;
+// --- CẤU HÌNH KHÓA CỨNG & BÁM NHANH TỐI ĐA (v11) ---
+// 1) Bộ lọc 3D One Euro của MindAR
+const TRACK_MIN_CF = 0.0001; // Giảm rung vi mô tối đa khi cầm yên (càng nhỏ càng đằm)
+const TRACK_BETA = 150;      // Nhạy cao khi lia máy (mặc định MindAR là 1000; tăng lên 300–1000 nếu vẫn thấy trễ)
+const TRACK_WARMUP_FRAMES = 3; // Bắt target nhanh hơn v10 nhưng vẫn chặn nhầm 1–2 frame lóa
+const TRACK_MISS_FRAMES = 20;  // Chịu rung/nhòe nhẹ lâu hơn chút trước khi nhả target
 
-// Giữ đệm ngắn (đủ qua nhịp chớp mắt, không đóng băng lâu trên màn hình khi lia máy)
-const DOT_HOLD_MS = 750;
-const DOT_HOLD_FADE_START_MS = 380;
+// 2) Đệm giữ dot ngắn khi chớp mắt/rung nhanh
+const DOT_HOLD_MS = 650;
+const DOT_HOLD_FADE_START_MS = 320;
 
-// Khử rung vi mô + chặn cú nhảy đột biến do lóa kính
-const DOT_DEADZONE_PX = 1.8;
-const CARD_DEADZONE_PX = 4.0;
-const MAX_FRAME_JUMP_PX = 110;
-const JUMP_CONFIRM_FRAMES = 3;
-// Ảnh cận phải bám ổn định liên tục (ms) mới chuyển quyền từ Toàn hồ sang Cận
-const SOURCE_SWITCH_LOCK_MS = 280;
-// Độ bám sát gần 1:1 sau khi MindAR và median3 đã lọc mượt
-const DOT_FOLLOW_ALPHA_FAST = 0.85;
-const DOT_FOLLOW_ALPHA_NORMAL = 0.65;
+// 3) Bộ lọc kép 2D (đứng yên khóa 0 px + lia nhanh bám thẳng 1:1)
+const MEDIAN_WINDOW = 5;
+const NEW_POSE_EPS_PX = 0.05; // Chỉ lấy mẫu khi camera thực sự đổi góc (chuẩn cả 60Hz và 120Hz)
+const LOCK_BREAK_PX = 4.8;    // Độ lệch tối thiểu để mở khóa dot khi đang đứng yên
+const LOCK_SETTLE_PX = 1.6;   // Độ lệch đủ nhỏ để đóng đinh khóa lại
+const FAST_PAN_PX = 11.0;     // Vượt mức này coi là lia thật -> bỏ trung vị, bám 1:1
+const SNAP_ALPHA_FAST = 0.96; // Tốc độ bám khi lia nhanh (gần 1:1 tức thì)
+const SNAP_ALPHA_SLOW = 0.55; // Tốc độ trượt khi chỉnh chậm
+
+// 4) Chặn cú nhảy đột biến 1 frame do lóa kính
+const MAX_FRAME_JUMP_PX = 160;
+const JUMP_CONFIRM_FRAMES = 2;
+
+// 5) Khóa chống chớp giữa Toàn hồ (#0) và Cận cụm (#k)
+const SOURCE_SWITCH_LOCK_MS = 180;
+
+// 6) Khóa trễ cho khung chữ thông tin
+const CARD_LOCK_BREAK_PX = 8.0;
+const CARD_LOCK_SETTLE_PX = 2.0;
+const CARD_FAST_ALPHA = 0.85;
+const CARD_SLOW_ALPHA = 0.45;
 
 // Tốc độ đường ziczac (giây)
 const ZIGZAG_OPEN_DURATION = 0.55;
@@ -101,19 +109,27 @@ let allDiscoveredNotified = false;
 const tmpVec = new THREE.Vector3();
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function median3(arr) {
-  if (arr.length === 1) return arr[0];
-  if (arr.length === 2) return (arr[0] + arr[1]) * 0.5;
-  const a = arr[0];
-  const b = arr[1];
-  const c = arr[2];
-  return Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+function medianN(arr) {
+  const n = arr.length;
+  if (n === 0) return 0;
+  if (n === 1) return arr[0];
+  if (n === 2) return (arr[0] + arr[1]) * 0.5;
+  const sorted = arr.slice().sort((a, b) => a - b);
+  const mid = n >> 1;
+  return n % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
 }
 
 function resetItemFilter(it) {
   it.histX = [];
   it.histY = [];
+  it.lastRawX = null;
+  it.lastRawY = null;
+  it.isLocked = false;
+  it.cardLocked = false;
   it.spikeCount = 0;
+  it.lastSpikeRawX = null;
+  it.lastSpikeRawY = null;
+  it.lastSpikeAt = 0;
   it.closeupStableSince = 0;
 }
 
@@ -241,6 +257,7 @@ function resetDiscovery() {
     it.strokeProgress = 0;
     it.cardX = null;
     it.cardY = null;
+    it.cardLocked = false;
     it.dotBtn.style.opacity = "";
     it.dotBtn.classList.remove("is-completed", "is-viewed");
   });
@@ -266,7 +283,7 @@ function isItemHiddenCompleted(it) {
 function updateDebugSubtitle() {
   if (!isDebug || !tankData) return;
   if (is2DMode) {
-    el("tankSubtitle").textContent = "DEBUG 2D v10 · Kéo x2d / y2d để đặt chấm chuẩn";
+    el("tankSubtitle").textContent = "DEBUG 2D v11 · Kéo x2d / y2d để đặt chấm chuẩn";
     return;
   }
   const active = [];
@@ -284,14 +301,14 @@ function updateDebugSubtitle() {
     }
   }
   if (active.length > 0) {
-    el("tankSubtitle").textContent = `DEBUG [LIVE v10] · ${active.join(" | ")}`;
+    el("tankSubtitle").textContent = `DEBUG [LIVE v11] · ${active.join(" | ")}`;
   } else if (hasVisibleDotsOnScreen() && !isFrozen) {
-    el("tankSubtitle").textContent = "DEBUG [HOLD v10] · Đang giữ đệm ngắn";
+    el("tankSubtitle").textContent = "DEBUG [HOLD v11] · Đang giữ đệm ngắn";
   } else if (isFrozen) {
-    el("tankSubtitle").textContent = "DEBUG [GHIM v10] · Kéo thanh trượt (ưu tiên Z gần 0)";
+    el("tankSubtitle").textContent = "DEBUG [GHIM v11] · Kéo thanh trượt (ưu tiên Z gần 0)";
   } else {
     const ovNote = overviewIdx !== null ? `chờ #${overviewIdx}` : "không có overview";
-    el("tankSubtitle").textContent = `DEBUG v10 · Chưa bắt ảnh nào (${ovNote})`;
+    el("tankSubtitle").textContent = `DEBUG v11 · Chưa bắt ảnh nào (${ovNote})`;
   }
 }
 
@@ -546,7 +563,14 @@ function buildOverlayElements() {
       lastSeenAt: 0,
       histX: [],
       histY: [],
+      lastRawX: null,
+      lastRawY: null,
+      isLocked: false,
+      cardLocked: false,
       spikeCount: 0,
+      lastSpikeRawX: null,
+      lastSpikeRawY: null,
+      lastSpikeAt: 0,
       closeupStableSince: 0,
       lineEl,
       endDot,
@@ -604,6 +628,7 @@ function selectPlant(id, options = {}) {
       prevItem.strokeProgress = 0;
       prevItem.cardX = null;
       prevItem.cardY = null;
+      prevItem.cardLocked = false;
       prevItem.dotBtn.style.opacity = "";
       prevItem.dotBtn.classList.add("is-completed");
       prevItem.dotBtn.classList.remove(
@@ -648,6 +673,7 @@ function selectPlant(id, options = {}) {
     item.strokeProgress = 0;
     item.cardX = null;
     item.cardY = null;
+    item.cardLocked = false;
     gentleVibrate(10);
     hideToast();
 
@@ -726,7 +752,7 @@ function updateDotsVisibilityState(visibleReadyItems) {
   }
 }
 
-// 6. Vòng lặp 60fps: vẽ đường ziczac + giữ khung chữ ổn định
+// 6. Vòng lặp 60/120fps: vẽ đường ziczac + khóa trễ khung chữ
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -802,12 +828,23 @@ function updateStroke(it, dt, vw, vh, cardW, cardH) {
     if (it.cardX === null || it.cardY === null) {
       it.cardX = targetCardX;
       it.cardY = targetCardY;
+      it.cardLocked = true;
     } else {
       const cDist = Math.hypot(targetCardX - it.cardX, targetCardY - it.cardY);
-      if (cDist > CARD_DEADZONE_PX) {
-        const cFactor = clamp(1 - Math.pow(1 - 0.3, dt * 60), 0, 1);
-        it.cardX += (targetCardX - it.cardX) * cFactor;
-        it.cardY += (targetCardY - it.cardY) * cFactor;
+      if (it.cardLocked) {
+        if (cDist > CARD_LOCK_BREAK_PX) it.cardLocked = false;
+      }
+      if (!it.cardLocked) {
+        if (cDist <= CARD_LOCK_SETTLE_PX) {
+          it.cardX = targetCardX;
+          it.cardY = targetCardY;
+          it.cardLocked = true;
+        } else {
+          const baseAlpha = cDist > 22 ? CARD_FAST_ALPHA : CARD_SLOW_ALPHA;
+          const cFactor = clamp(1 - Math.pow(1 - baseAlpha, dt * 60), 0, 1);
+          it.cardX += (targetCardX - it.cardX) * cFactor;
+          it.cardY += (targetCardY - it.cardY) * cFactor;
+        }
       }
     }
     plantCard.style.transform = `translate3d(${it.cardX.toFixed(1)}px, ${it.cardY.toFixed(1)}px, 0)`;
@@ -955,7 +992,7 @@ function animateOverlay() {
   requestAnimationFrame(animateOverlay);
 }
 
-// 7. Khởi động Camera WebAR (Hard-Lock: warmup 5 + lọc median3 + chặn nhảy đột biến + khóa nguồn)
+// 7. Khởi động Camera WebAR (v11: Dual-Regime Hard-Lock + 120Hz-safe + zero-lag fast pan)
 async function startAR() {
   if (!tankData) {
     statusText.textContent = "Chưa tải được dữ liệu plants.json.";
@@ -1117,8 +1154,6 @@ async function startAR() {
       window.visualViewport.addEventListener("resize", forceFullResize);
     }
 
-    const deadzone = isDebug ? 0 : DOT_DEADZONE_PX;
-
     renderer.setAnimationLoop(() => {
       const now = performance.now();
       const dtAr = clamp((now - lastArFrameTime) / 1000, 0.001, 0.05);
@@ -1200,43 +1235,98 @@ async function startAR() {
         if (it.sx === null || sourceChanged) {
           it.sx = rawX;
           it.sy = rawY;
+          it.lastRawX = rawX;
+          it.lastRawY = rawY;
           it.histX = [rawX];
           it.histY = [rawY];
+          it.isLocked = true;
           it.spikeCount = 0;
+          it.lastSpikeRawX = null;
+          it.lastSpikeRawY = null;
+          it.lastSpikeAt = 0;
           return;
         }
 
-        // Chặn khung hình nhảy đột biến bất thường (do lóa kính / nhận nhầm góc)
-        const rawJump = Math.hypot(rawX - it.sx, rawY - it.sy);
-        if (rawJump > MAX_FRAME_JUMP_PX) {
-          it.spikeCount += 1;
-          if (it.spikeCount < JUMP_CONFIRM_FRAMES) return;
+        // Chỉ cập nhật bộ lọc mẫu khi camera thật sự có dữ liệu mới (an toàn trên 120Hz)
+        const rawMoved =
+          it.lastRawX === null ||
+          Math.hypot(rawX - it.lastRawX, rawY - it.lastRawY) > NEW_POSE_EPS_PX;
+
+        const rawDist = Math.hypot(rawX - it.sx, rawY - it.sy);
+
+        if (rawMoved) {
+          if (rawDist > MAX_FRAME_JUMP_PX) {
+            const isFreshSpikeFrame =
+              it.lastSpikeRawX === null ||
+              Math.hypot(rawX - it.lastSpikeRawX, rawY - it.lastSpikeRawY) > 1.0 ||
+              now - it.lastSpikeAt >= 32;
+            if (isFreshSpikeFrame) {
+              it.spikeCount += 1;
+              it.lastSpikeRawX = rawX;
+              it.lastSpikeRawY = rawY;
+              it.lastSpikeAt = now;
+            }
+            if (it.spikeCount < JUMP_CONFIRM_FRAMES) return;
+            // Xác nhận di chuyển nhanh thật -> khóa thẳng 1:1 ngay
+            it.spikeCount = 0;
+            it.lastSpikeRawX = null;
+            it.lastSpikeRawY = null;
+            it.lastRawX = rawX;
+            it.lastRawY = rawY;
+            it.histX = [rawX];
+            it.histY = [rawY];
+            it.sx = rawX;
+            it.sy = rawY;
+            it.isLocked = false;
+            return;
+          }
+
           it.spikeCount = 0;
-          it.histX = [rawX];
-          it.histY = [rawY];
-          it.sx = rawX;
-          it.sy = rawY;
+          it.lastSpikeRawX = null;
+          it.lastSpikeRawY = null;
+          it.lastRawX = rawX;
+          it.lastRawY = rawY;
+
+          if (rawDist >= FAST_PAN_PX) {
+            // Chế độ lia nhanh: xóa đuôi lịch sử để không bị kéo ngược khi dừng tay
+            it.histX = [rawX];
+            it.histY = [rawY];
+          } else {
+            it.histX.push(rawX);
+            it.histY.push(rawY);
+            if (it.histX.length > MEDIAN_WINDOW) it.histX.shift();
+            if (it.histY.length > MEDIAN_WINDOW) it.histY.shift();
+          }
+        }
+
+        // Nhánh 1: Lia nhanh -> bỏ qua trễ trung vị, bám thẳng 1:1
+        if (rawDist >= FAST_PAN_PX) {
+          it.isLocked = false;
+          const factor = clamp(1 - Math.pow(1 - SNAP_ALPHA_FAST, dtAr * 60), 0, 1);
+          it.sx += (rawX - it.sx) * factor;
+          it.sy += (rawY - it.sy) * factor;
           return;
         }
-        it.spikeCount = 0;
 
-        // Lọc trung vị 3 mẫu liên tiếp để cắt rung giật 1 frame
-        it.histX.push(rawX);
-        it.histY.push(rawY);
-        if (it.histX.length > 3) it.histX.shift();
-        if (it.histY.length > 3) it.histY.shift();
+        // Nhánh 2: Cầm yên / lệch nhẹ -> trung vị 5 mẫu + khóa trễ Hysteresis (0 px rung)
+        const medX = medianN(it.histX);
+        const medY = medianN(it.histY);
+        const medDist = Math.hypot(medX - it.sx, medY - it.sy);
 
-        const medX = median3(it.histX);
-        const medY = median3(it.histY);
-        const dist = Math.hypot(medX - it.sx, medY - it.sy);
+        if (it.isLocked) {
+          if (medDist > LOCK_BREAK_PX || rawDist > LOCK_BREAK_PX + 2.5) {
+            it.isLocked = false;
+          } else {
+            return;
+          }
+        }
 
-        if (dist > deadzone) {
-          const baseAlpha = isDebug
-            ? 0.78
-            : dist > 24
-              ? DOT_FOLLOW_ALPHA_FAST
-              : DOT_FOLLOW_ALPHA_NORMAL;
-          const factor = clamp(1 - Math.pow(1 - baseAlpha, dtAr * 60), 0, 1);
+        if (medDist <= LOCK_SETTLE_PX) {
+          it.sx = medX;
+          it.sy = medY;
+          it.isLocked = true;
+        } else {
+          const factor = clamp(1 - Math.pow(1 - SNAP_ALPHA_SLOW, dtAr * 60), 0, 1);
           it.sx += (medX - it.sx) * factor;
           it.sy += (medY - it.sy) * factor;
         }
@@ -1522,6 +1612,11 @@ function setupDebugPanel() {
       it.data.z = vz;
       it.node.position.set(vx, vy, vz);
     }
+
+    // Mở khóa tức thì khi kéo thanh trượt trong chế độ Debug trực tiếp
+    it.isLocked = false;
+    it.histX = [];
+    it.histY = [];
 
     if (isFrozen && !is2DMode) {
       projectFrozenItem(it);
