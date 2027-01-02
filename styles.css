@@ -75,7 +75,7 @@ html, body {
   z-index: 14;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.16s ease;
+  transition: opacity 0.24s ease;
 }
 #svgLayer.is-visible { opacity: 1; }
 
@@ -115,7 +115,7 @@ html, body {
   z-index: 16;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.14s ease;
+  transition: opacity 0.24s ease;
 }
 #dotsLayer.is-visible { opacity: 1; }
 
@@ -139,7 +139,7 @@ html, body {
   -webkit-user-select: none;
   touch-action: manipulation;
   will-change: transform, opacity;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.28s ease;
 }
 #dotsLayer.is-visible .plant-dot.is-ready {
   visibility: visible;
@@ -147,6 +147,12 @@ html, body {
 }
 #dotsLayer.is-visible .plant-dot.is-ready.is-ambient { opacity: 0.35; }
 #dotsLayer.is-visible .plant-dot.is-ready.is-focused { opacity: 1; }
+/* Trạng thái giữ đệm mềm khi rung nhẹ: vẫn rõ và bấm được */
+#dotsLayer.is-visible .plant-dot.is-ready.is-holding {
+  opacity: 0.84;
+  visibility: visible;
+  pointer-events: auto;
+}
 #dotsLayer.is-visible .plant-dot.is-ready.is-dimmed { opacity: 0.28; }
 #dotsLayer.is-visible .plant-dot.is-ready.is-active { opacity: 1; }
 
@@ -166,11 +172,12 @@ html, body {
   align-items: center;
   justify-content: center;
   transform: scale(0.58);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 .plant-dot.is-ready.is-ambient .dot-inner { transform: scale(0.75); }
 .plant-dot.is-ready.is-focused .dot-inner,
+.plant-dot.is-ready.is-holding .dot-inner,
 .plant-dot.is-ready.is-active .dot-inner { transform: scale(1); }
 .plant-dot:active .dot-inner { transform: scale(0.86) !important; }
 
@@ -182,6 +189,10 @@ html, body {
   border: 1.4px solid rgba(255, 255, 255, 0.85);
   pointer-events: none;
   animation: pulseRing 1.75s ease-out infinite;
+}
+.plant-dot.is-holding .dot-pulse {
+  animation: none;
+  opacity: 0.38;
 }
 .plant-dot.is-ambient .dot-pulse,
 .plant-dot.is-dimmed .dot-pulse,
@@ -218,7 +229,8 @@ html, body {
   transition: transform 0.16s ease, filter 0.16s ease;
 }
 .dot-icon[hidden] { display: none; }
-.plant-dot.is-focused .dot-icon {
+.plant-dot.is-focused .dot-icon,
+.plant-dot.is-holding .dot-icon {
   filter: drop-shadow(0 0 6px rgba(154, 240, 173, 0.72)) drop-shadow(0 1px 4px rgba(0, 0, 0, 0.65));
 }
 .plant-dot.is-active .dot-icon {
@@ -254,6 +266,10 @@ html, body {
   color: #fff;
   font-size: 10px;
   pointer-events: none;
+}
+.plant-dot.is-holding .dot-debug-tag {
+  border-color: #f6c478;
+  color: #f6c478;
 }
 .plant-dot.is-active .dot-debug-tag {
   border-color: var(--accent-color);
@@ -425,7 +441,7 @@ html, body {
   opacity: 0;
   pointer-events: none;
   will-change: transform;
-  transition: opacity 0.32s ease;
+  transition: opacity 0.3s ease;
 }
 #plantCard.is-open {
   opacity: 1;
