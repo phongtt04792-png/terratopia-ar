@@ -35,6 +35,14 @@ const ZIGZAG_CLOSE_DURATION = 0.28;
 // Khung thông tin bắt đầu mờ hiện khi đường ziczac vẽ được 65% chiều dài
 const CARD_REVEAL_PROGRESS = 0.65;
 
+// Thời gian đệm giữ dot khi rung tay hoặc tạm mất tracking (ms)
+const DOT_HOLD_MS = 2800;
+const DOT_HOLD_FADE_START_MS = 2000;
+
+// Chống rung vi mô cho chấm & khung chữ
+const DOT_DEADZONE_PX = 2.2;
+const CARD_DEADZONE_PX = 3.5;
+
 // Thời gian hiển thị bảng chúc mừng giữa màn hình (3,8 giây)
 const CONGRATS_DURATION_MS = 3800;
 
@@ -57,6 +65,7 @@ let syncDebugUI = null;
 let updateDebugPanelMode = null;
 let lastFrameTime = performance.now();
 let lastArFrameTime = performance.now();
+let lastDebugSubUpdate = 0;
 let lastDotTapTime = 0;
 let toastTimer = null;
 let congratsTimer = null;
@@ -181,6 +190,12 @@ function isAnyUnviewedTracking() {
   return false;
 }
 
+function hasVisibleDotsOnScreen() {
+  return items.some(
+    (it) => !isItemHiddenCompleted(it) && it.sx !== null && it.sy !== null
+  );
+}
+
 function resetDiscovery() {
   discoveredIds.clear();
   hiddenViewedIds.clear();
@@ -192,9 +207,12 @@ function resetDiscovery() {
   selectPlant(null, { keepVisible: true });
   items.forEach((it) => {
     it.strokeProgress = 0;
+    it.cardX = null;
+    it.cardY = null;
+    it.dotBtn.style.opacity = "";
     it.dotBtn.classList.remove("is-completed", "is-viewed");
   });
-  if (is2DMode || isFrozen || isAnyTracking()) {
+  if (is2DMode || isFrozen || isAnyTracking() || hasVisibleDotsOnScreen()) {
     setOverlayVisible(true);
     scanHint.hidden = true;
   } else {
@@ -233,13 +251,27 @@ function updateDebugSubtitle() {
       }
     }
   }
-  el("tankSubtitle").textContent =
-    active.length > 0
-      ? `DEBUG · Đang bắt: ${active.join(" | ")}`
-      : "DEBUG · Chưa bắt được ảnh nào";
+  if (active.length > 0) {
+    el("tankSubtitle").textContent = `DEBUG [LIVE] · ${active.join(" | ")}`;
+  } else if (hasVisibleDotsOnScreen() && !isFrozen) {
+    el("tankSubtitle").textContent = "DEBUG [HOLD] · Đang giữ đệm chống rung";
+  } else if (isFrozen) {
+    el("tankSubtitle").textContent = "DEBUG [GHIM] · Kéo thanh trượt để đặt vị trí";
+  } else {
+    const ovNote = overviewIdx !== null ? `chờ #${overviewIdx}` : "không có overview";
+    el("tankSubtitle").textContent = `DEBUG · Chưa bắt ảnh nào (${ovNote})`;
+  }
 }
 
 function projectFrozenItem(it) {
+  if (it.frozenSource === "screen") {
+    if (it.frozenScreenX !== null && it.frozenScreenY !== null) {
+      it.sx = it.frozenScreenX;
+      it.sy = it.frozenScreenY;
+      return true;
+    }
+    return false;
+  }
   if (!frozenViewProjMatrix || !frozenCRect || !it.frozenSource) return false;
 
   let mat = null;
@@ -275,16 +307,16 @@ function projectFrozenItem(it) {
   return false;
 }
 
-// Camera 720p HD + lấy nét, phơi sáng, cân bằng trắng liên tục (vừa nét vừa bắt target nhanh)
-function installBalancedSharpCameraPatch() {
+// Camera cân bằng tốc độ 960×540 + lấy nét liên tục (nhanh hơn 720p, bớt nhòe khi lia)
+function installBalancedFastCameraPatch() {
   if (
-    window._arSharpCamPatched ||
+    window._arFastCamPatched ||
     !navigator.mediaDevices ||
     !navigator.mediaDevices.getUserMedia
   ) {
     return;
   }
-  window._arSharpCamPatched = true;
+  window._arFastCamPatched = true;
   const origGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 
   navigator.mediaDevices.getUserMedia = async (constraints) => {
@@ -294,7 +326,7 @@ function installBalancedSharpCameraPatch() {
 
     const baseVideo = { ...constraints.video };
     const candidates = [
-      { ...constraints, video: { ...baseVideo, width: { ideal: 1280 }, height: { ideal: 720 } } },
+      { ...constraints, video: { ...baseVideo, width: { ideal: 960 }, height: { ideal: 540 } } },
       constraints,
     ];
 
@@ -396,7 +428,10 @@ function buildOverlayElements() {
   const rawDot = tankData.dotImage || "./images/dot.png";
   const dotImgSrc = rawDot.includes("?") ? rawDot : `${rawDot}?v=${SESSION_CACHE_KEY}`;
   const dbgDotStatus = el("dbgDotStatus");
-  if (dbgDotStatus) dbgDotStatus.hidden = true;
+  if (dbgDotStatus) {
+    dbgDotStatus.hidden = true;
+    dbgDotStatus.textContent = "";
+  }
 
   items = tankData.plants.map((p) => {
     const targetIndex = Number.isInteger(p.targetIndex) ? p.targetIndex : 0;
@@ -473,15 +508,34 @@ function buildOverlayElements() {
       overviewNode: hasOverviewNode ? new THREE.Object3D() : null,
       activeSource: null,
       frozenSource: null,
+      frozenScreenX: null,
+      frozenScreenY: null,
+      isLiveNow: false,
+      lastSeenAt: 0,
       lineEl,
       endDot,
       dotBtn,
       sx: null,
       sy: null,
+      cardX: null,
+      cardY: null,
       openDir: (Number(p.x) || 0) >= 0 ? -1 : 1,
       strokeProgress: 0,
     };
   });
+
+  if (isDebug && dbgDotStatus) {
+    const overlap = overviewIdx !== null && items.some((it) => it.targetIndex === overviewIdx);
+    if (overviewIdx === null) {
+      dbgDotStatus.hidden = false;
+      dbgDotStatus.textContent =
+        "Lưu ý: plants.json thiếu overviewTargetIndex: 0 nên chưa bật chế độ hiện sẵn 8 dot toàn hồ.";
+    } else if (overlap) {
+      dbgDotStatus.hidden = false;
+      dbgDotStatus.textContent =
+        `Lưu ý: có loài trùng targetIndex với ảnh toàn hồ (#${overviewIdx}). Hãy đặt #0 = ảnh toàn hồ, các loài = #1..#${items.length}.`;
+    }
+  }
 
   setOverlayVisible(false);
 }
@@ -491,11 +545,10 @@ function setOverlayVisible(visible) {
   dotsLayer.classList.toggle("is-visible", visible);
   if (!visible && !isDebug) {
     focusRing.classList.remove("is-visible");
-    if (selectedId !== null) selectPlant(null);
   }
 }
 
-// 4. Chạm chấm -> vẽ chậm đường ziczac rồi hiện khung; đóng/lia đi -> dot đã xem biến mất
+// 4. Chạm chấm -> vẽ chậm đường ziczac rồi mở khung; đóng mới ẩn dot đã xem
 function selectPlant(id, options = {}) {
   const { keepVisible = false } = options;
   const prevId = selectedId;
@@ -513,8 +566,17 @@ function selectPlant(id, options = {}) {
     const prevItem = items.find((it) => it.data.id === prevId);
     if (prevItem) {
       prevItem.strokeProgress = 0;
+      prevItem.cardX = null;
+      prevItem.cardY = null;
+      prevItem.dotBtn.style.opacity = "";
       prevItem.dotBtn.classList.add("is-completed");
-      prevItem.dotBtn.classList.remove("is-active", "is-focused", "is-ambient", "is-dimmed");
+      prevItem.dotBtn.classList.remove(
+        "is-active",
+        "is-focused",
+        "is-holding",
+        "is-ambient",
+        "is-dimmed"
+      );
       prevItem.lineEl.style.opacity = "0";
       prevItem.endDot.style.opacity = "0";
     }
@@ -530,6 +592,7 @@ function selectPlant(id, options = {}) {
     it.dotBtn.classList.toggle("is-completed", isHidden);
     it.dotBtn.classList.toggle("is-active", active);
     it.dotBtn.classList.toggle("is-dimmed", dimmed);
+    if (active) it.dotBtn.style.opacity = "";
   });
 
   if (isDebug) {
@@ -537,7 +600,6 @@ function selectPlant(id, options = {}) {
     return;
   }
 
-  // Ẩn khung cũ trước để đường ziczac vẽ ra xong mới hiện khung mới
   plantCard.classList.remove("is-open");
 
   if (selectedId) {
@@ -548,6 +610,8 @@ function selectPlant(id, options = {}) {
     }
     const found = item.data;
     item.strokeProgress = 0;
+    item.cardX = null;
+    item.cardY = null;
     gentleVibrate(10);
     hideToast();
 
@@ -603,36 +667,17 @@ document.addEventListener("click", (e) => {
   selectPlant(null);
 });
 
-// 5. Hiển thị rõ toàn bộ các dot chưa xem có trong khung hình (cả toàn hồ lẫn cận cụm)
-function updateDotsVisibilityState(visibleReadyItems, vw, vh) {
+// 5. Gợi ý nhẹ khi mới bắt được toàn hồ hoặc 1 cụm cận
+function updateDotsVisibilityState(visibleReadyItems) {
   focusRing.classList.remove("is-visible");
+  if (visibleReadyItems.length === 0) return;
+  if (is2DMode || isDebug || isFrozen || selectedId) return;
 
-  if (visibleReadyItems.length === 0) {
-    lastToastPlantId = null;
-    return;
-  }
-
-  visibleReadyItems.forEach((it) => {
-    it.dotBtn.classList.add("is-focused");
-    it.dotBtn.classList.remove("is-ambient");
-  });
-
-  if (is2DMode || isDebug || isFrozen) return;
-
-  if (selectedId) {
-    const selItem = visibleReadyItems.find((it) => it.data.id === selectedId);
-    if (
-      selItem &&
-      (selItem.sx < -24 || selItem.sx > vw + 24 || selItem.sy < -24 || selItem.sy > vh + 24)
-    ) {
-      selectPlant(null);
-    }
-    return;
-  }
-
-  const closeupItems = visibleReadyItems.filter((it) => it.activeSource === "closeup");
-  if (closeupItems.length === 1) {
-    const cur = closeupItems[0];
+  const liveCloseup = visibleReadyItems.filter(
+    (it) => it.isLiveNow && it.activeSource === "closeup"
+  );
+  if (liveCloseup.length === 1) {
+    const cur = liveCloseup[0];
     if (cur.data.id !== lastToastPlantId && !hiddenViewedIds.has(cur.data.id)) {
       lastToastPlantId = cur.data.id;
       gentleVibrate(10);
@@ -641,11 +686,11 @@ function updateDotsVisibilityState(visibleReadyItems, vw, vh) {
   } else if (visibleReadyItems.length > 1 && !overviewIntroToastShown) {
     overviewIntroToastShown = true;
     gentleVibrate(10);
-    showToast(`Lia lại gần từng cụm hoặc chạm chấm để xem (${visibleReadyItems.length} loài)`, 2800);
+    showToast(`Đã thấy ${visibleReadyItems.length} loài · Chạm chấm hoặc lia gần từng cụm`, 2800);
   }
 }
 
-// 6. Vòng lặp 60fps: vẽ đường ziczac chậm mượt rồi mới hiện khung thông tin
+// 6. Vòng lặp 60fps: đệm giữ dot chống nhấp nháy + đường ziczac mượt + khử rung khung chữ
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -697,28 +742,49 @@ function updateStroke(it, dt, vw, vh, cardW, cardH) {
   const clampedCardX = clamp(idealCardX, 12, Math.max(12, vw - cardW - 12));
   const fitsBeside = Math.abs(idealCardX - clampedCardX) < 12;
 
-  let cardX = clampedCardX;
-  let cardY;
+  let targetCardX = clampedCardX;
+  let targetCardY;
 
   if (fitsBeside) {
-    cardY = clamp(endY - 22, 68, Math.max(68, vh - cardH - 16));
-    endX = dir === 1 ? cardX : cardX + cardW;
-    endY = clamp(p3y, cardY + 14, cardY + cardH - 14);
+    targetCardY = clamp(endY - 22, 68, Math.max(68, vh - cardH - 16));
+    endX = dir === 1 ? targetCardX : targetCardX + cardW;
+    endY = clamp(p3y, targetCardY + 14, targetCardY + cardH - 14);
   } else {
-    endX = clamp(sx + dir * 48, cardX + 18, cardX + cardW - 18);
+    endX = clamp(sx + dir * 48, targetCardX + 18, targetCardX + cardW - 18);
     if (vDir > 0) {
-      cardY = clamp(sy + 26, 68, Math.max(68, vh - cardH - 16));
-      endY = cardY;
+      targetCardY = clamp(sy + 26, 68, Math.max(68, vh - cardH - 16));
+      endY = targetCardY;
     } else {
-      cardY = clamp(sy - 26 - cardH, 68, Math.max(68, vh - cardH - 16));
-      endY = cardY + cardH;
+      targetCardY = clamp(sy - 26 - cardH, 68, Math.max(68, vh - cardH - 16));
+      endY = targetCardY + cardH;
     }
     p3x = sx + dir * 36;
     p3y = sy + vDir * 16;
   }
 
   if (isActive) {
-    plantCard.style.transform = `translate3d(${cardX.toFixed(1)}px, ${cardY.toFixed(1)}px, 0)`;
+    if (it.cardX === null || it.cardY === null) {
+      it.cardX = targetCardX;
+      it.cardY = targetCardY;
+    } else {
+      const cDist = Math.hypot(targetCardX - it.cardX, targetCardY - it.cardY);
+      if (cDist > CARD_DEADZONE_PX) {
+        const cFactor = 1 - Math.pow(1 - 0.22, dt * 60);
+        it.cardX += (targetCardX - it.cardX) * cFactor;
+        it.cardY += (targetCardY - it.cardY) * cFactor;
+      }
+    }
+    plantCard.style.transform = `translate3d(${it.cardX.toFixed(1)}px, ${it.cardY.toFixed(1)}px, 0)`;
+
+    // Điều chỉnh điểm cuối đường ziczac dính khít vào viền khung đã khử rung
+    if (fitsBeside) {
+      endX = dir === 1 ? it.cardX : it.cardX + cardW;
+      endY = clamp(p3y, it.cardY + 14, it.cardY + cardH - 14);
+    } else {
+      endX = clamp(sx + dir * 48, it.cardX + 18, it.cardX + cardW - 18);
+      endY = vDir > 0 ? it.cardY : it.cardY + cardH;
+    }
+
     if (it.strokeProgress >= CARD_REVEAL_PROGRESS) {
       plantCard.classList.add("is-open");
     }
@@ -750,8 +816,9 @@ function updateStroke(it, dt, vw, vh, cardW, cardH) {
   it.endDot.style.opacity = eased > 0.72 ? "1" : "0";
 }
 
-function animateOverlay(now) {
-  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+function animateOverlay() {
+  const now = performance.now();
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
   lastFrameTime = now;
 
   if (is2DMode && fallbackImg.complete && fallbackImg.naturalWidth > 0) {
@@ -759,6 +826,8 @@ function animateOverlay(now) {
     if (r.width > 0 && r.height > 0) {
       items.forEach((it) => {
         it.activeSource = "2d";
+        it.isLiveNow = true;
+        it.lastSeenAt = now;
         it.sx = r.left + ((Number(it.data.x2d) || 0) / 100) * r.width;
         it.sy = r.top + ((Number(it.data.y2d) || 0) / 100) * r.height;
       });
@@ -774,37 +843,83 @@ function animateOverlay(now) {
   items.forEach((it) => {
     const isHiddenDone = isItemHiddenCompleted(it);
     if (isHiddenDone) {
+      it.dotBtn.style.opacity = "";
       it.dotBtn.classList.add("is-completed");
-      it.dotBtn.classList.remove("is-focused", "is-ambient", "is-active", "is-dimmed");
+      it.dotBtn.classList.remove("is-focused", "is-holding", "is-ambient", "is-active", "is-dimmed");
       it.lineEl.style.opacity = "0";
       it.endDot.style.opacity = "0";
       return;
     }
 
     it.dotBtn.classList.remove("is-completed");
+
+    let shouldShow = false;
+    let isHolding = false;
+    let customFadeOpacity = "";
+
     if (it.sx !== null && it.sy !== null) {
+      if (is2DMode || isFrozen || it.isLiveNow) {
+        shouldShow = true;
+      } else {
+        const elapsed = now - it.lastSeenAt;
+        // Giữ nguyên dot & thẻ nếu người xem đang đọc thẻ đó
+        if (it.data.id === selectedId && !isDebug) {
+          shouldShow = true;
+          isHolding = true;
+        } else if (elapsed < DOT_HOLD_MS) {
+          shouldShow = true;
+          isHolding = true;
+          if (elapsed >= DOT_HOLD_FADE_START_MS) {
+            const t = 1 - (elapsed - DOT_HOLD_FADE_START_MS) / (DOT_HOLD_MS - DOT_HOLD_FADE_START_MS);
+            const alpha = Math.max(0.05, t * 0.84);
+            if (!selectedId) customFadeOpacity = alpha.toFixed(2);
+          }
+        } else {
+          it.sx = null;
+          it.sy = null;
+          it.activeSource = null;
+          it.strokeProgress = 0;
+        }
+      }
+    }
+
+    if (shouldShow) {
       it.dotBtn.classList.add("is-ready");
+      it.dotBtn.classList.toggle("is-holding", isHolding);
+      it.dotBtn.classList.toggle("is-focused", !isHolding);
+      it.dotBtn.classList.remove("is-ambient");
+      it.dotBtn.style.opacity = customFadeOpacity;
       it.dotBtn.style.transform = `translate3d(${it.sx.toFixed(1)}px, ${it.sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
       updateStroke(it, dt, vw, vh, cardW, cardH);
       visibleReadyItems.push(it);
     } else {
-      it.dotBtn.classList.remove("is-ready", "is-focused", "is-ambient");
+      it.dotBtn.style.opacity = "";
+      it.dotBtn.classList.remove("is-ready", "is-focused", "is-holding", "is-ambient");
       it.lineEl.style.opacity = "0";
       it.endDot.style.opacity = "0";
     }
   });
 
+  const anyVisible = visibleReadyItems.length > 0;
+  setOverlayVisible(anyVisible || is2DMode || isFrozen);
+
   if (!is2DMode && !isFrozen && arStarted && !isDebug) {
     const shouldShowHint =
-      visibleReadyItems.length === 0 && !allDiscoveredNotified && congratsModal.hidden;
+      !anyVisible && !selectedId && !allDiscoveredNotified && congratsModal.hidden;
     if (scanHint.hidden === shouldShowHint) scanHint.hidden = !shouldShowHint;
   }
 
-  updateDotsVisibilityState(visibleReadyItems, vw, vh);
+  updateDotsVisibilityState(visibleReadyItems);
+
+  if (isDebug && now - lastDebugSubUpdate > 260) {
+    lastDebugSubUpdate = now;
+    updateDebugSubtitle();
+  }
+
   requestAnimationFrame(animateOverlay);
 }
 
-// 7. Khởi động Camera WebAR (kết hợp Ảnh toàn hồ #0 + 8 Ảnh cận #1..#8, chuyển cụm cực mượt)
+// 7. Khởi động Camera WebAR (bắt nhanh, giữ lì chống rung, hỗ trợ Toàn hồ #0 + 8 Cận #1..#8)
 async function startAR() {
   if (!tankData) {
     statusText.textContent = "Chưa tải được dữ liệu plants.json.";
@@ -831,8 +946,8 @@ async function startAR() {
       }
     }
 
-    statusText.textContent = "2/2 Đang nạp file .mind & mở camera HD...";
-    installBalancedSharpCameraPatch();
+    statusText.textContent = "2/2 Đang nạp file .mind & mở camera...";
+    installBalancedFastCameraPatch();
 
     const indexSet = new Set(items.map((it) => it.targetIndex));
     if (overviewIdx !== null) indexSet.add(overviewIdx);
@@ -846,10 +961,10 @@ async function startAR() {
       uiLoading: "no",
       uiScanning: "no",
       uiError: "no",
-      filterMinCF: 0.001,
-      filterBeta: 0.01,
+      filterMinCF: 0.0004,
+      filterBeta: 0.008,
       warmupTolerance: 1,
-      missTolerance: 5,
+      missTolerance: 35,
     });
 
     const { renderer, scene, camera } = mindarThree;
@@ -869,7 +984,6 @@ async function startAR() {
       };
       anchorsByIndex.set(idx, state);
 
-      // Gắn node ảnh cận cho các loài thuộc idx này
       items
         .filter((it) => it.targetIndex === idx)
         .forEach((it) => {
@@ -881,7 +995,6 @@ async function startAR() {
           anchor.group.add(it.node);
         });
 
-      // Nếu idx là ảnh toàn hồ (#0), gắn thêm overviewNode cho toàn bộ các loài để hiện đủ 8 dot
       if (overviewIdx !== null && idx === overviewIdx) {
         items.forEach((it) => {
           if (it.overviewNode) {
@@ -899,26 +1012,25 @@ async function startAR() {
         state.isTracking = true;
         updateDebugSubtitle();
 
-        if (!isFrozen) {
-          if (!is2DMode) {
-            const hasUnviewedForTarget =
-              idx === overviewIdx
-                ? items.some((it) => isDebug || !hiddenViewedIds.has(it.data.id))
-                : items.some(
-                    (it) => it.targetIndex === idx && (isDebug || !hiddenViewedIds.has(it.data.id))
-                  );
+        if (!isFrozen && !is2DMode) {
+          const hasUnviewedForTarget =
+            idx === overviewIdx
+              ? items.some((it) => isDebug || !hiddenViewedIds.has(it.data.id))
+              : items.some(
+                  (it) => it.targetIndex === idx && (isDebug || !hiddenViewedIds.has(it.data.id))
+                );
 
-            if (hasUnviewedForTarget) {
-              scanHint.hidden = true;
-              setOverlayVisible(true);
-            } else if (
-              !allDiscoveredNotified &&
-              !isAnyUnviewedTracking() &&
-              lastAlreadyToastTarget !== idx
-            ) {
-              lastAlreadyToastTarget = idx;
-              showToast("Đã xem cụm này rồi · Lia sang cụm cây khác nhé", 2000);
-            }
+          if (hasUnviewedForTarget) {
+            scanHint.hidden = true;
+            setOverlayVisible(true);
+          } else if (
+            !allDiscoveredNotified &&
+            !isAnyUnviewedTracking() &&
+            !selectedId &&
+            lastAlreadyToastTarget !== idx
+          ) {
+            lastAlreadyToastTarget = idx;
+            showToast("Đã xem cụm này rồi · Lia sang cụm cây khác nhé", 2000);
           }
 
           if (isDebug) {
@@ -938,33 +1050,11 @@ async function startAR() {
         }
       };
 
+      // Không xóa ngay sx/sy và không tự đóng khung thông tin khi mất cam chớp nhoáng
       anchor.onTargetLost = () => {
         state.isTracking = false;
-        updateDebugSubtitle();
         if (lastAlreadyToastTarget === idx) lastAlreadyToastTarget = null;
-
-        if (!isFrozen && !is2DMode) {
-          let closedSel = false;
-          items.forEach((it) => {
-            if (!isItemCurrentlyTracked(it)) {
-              it.sx = null;
-              it.sy = null;
-              it.activeSource = null;
-              it.strokeProgress = 0;
-              if (lastToastPlantId === it.data.id) lastToastPlantId = null;
-              if (selectedId === it.data.id && !isDebug) {
-                selectPlant(null);
-                closedSel = true;
-              }
-            }
-          });
-
-          if (!isAnyTracking()) {
-            setOverlayVisible(false);
-            scanHint.hidden = allDiscoveredNotified || !congratsModal.hidden;
-            if (!closedSel) hideToast();
-          }
-        }
+        updateDebugSubtitle();
       };
     });
 
@@ -978,7 +1068,11 @@ async function startAR() {
     const forceFullResize = () => window.dispatchEvent(new Event("resize"));
     const vid = arContainer.querySelector("video");
     if (vid) {
+      vid.muted = true;
+      vid.autoplay = true;
+      vid.setAttribute("muted", "");
       vid.setAttribute("playsinline", "");
+      vid.play().catch(() => {});
       vid.addEventListener("loadedmetadata", forceFullResize, { once: true });
       vid.addEventListener("playing", forceFullResize, { once: true });
     }
@@ -988,7 +1082,7 @@ async function startAR() {
       window.visualViewport.addEventListener("resize", forceFullResize);
     }
 
-    const deadzone = isDebug ? 0 : 1.2;
+    const deadzone = isDebug ? 0 : DOT_DEADZONE_PX;
 
     renderer.setAnimationLoop(() => {
       const now = performance.now();
@@ -998,76 +1092,74 @@ async function startAR() {
       if (is2DMode) return;
 
       renderer.render(scene, camera);
-      if (!isFrozen && isAnyTracking()) {
-        scene.updateMatrixWorld(true);
-        const cRect = renderer.domElement.getBoundingClientRect();
-        const ovSt = overviewIdx !== null ? anchorsByIndex.get(overviewIdx) : null;
-        const margin = isDebug ? 120 : 40;
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
+      if (isFrozen) return;
 
+      if (!isAnyTracking()) {
         items.forEach((it) => {
-          const closeSt = anchorsByIndex.get(it.targetIndex);
-          let activeNode = null;
-          let source = null;
-
-          // Ưu tiên ảnh cận cụm khi đang lia sát; tự dùng ảnh toàn hồ khi nhìn tổng thể
-          if (closeSt && closeSt.isTracking) {
-            activeNode = it.node;
-            source = "closeup";
-          } else if (it.overviewNode && ovSt && ovSt.isTracking) {
-            activeNode = it.overviewNode;
-            source = "overview";
-          }
-
-          if (!activeNode) {
-            it.sx = null;
-            it.sy = null;
-            it.activeSource = null;
-            return;
-          }
-
-          activeNode.getWorldPosition(tmpVec);
-          tmpVec.project(camera);
-          if (tmpVec.z < -1 || tmpVec.z > 1) {
-            it.sx = null;
-            it.sy = null;
-            it.activeSource = null;
-            return;
-          }
-
-          const rawX = cRect.left + (tmpVec.x * 0.5 + 0.5) * cRect.width;
-          const rawY = cRect.top + (-tmpVec.y * 0.5 + 0.5) * cRect.height;
-
-          if (
-            rawX < -margin ||
-            rawX > vw + margin ||
-            rawY < -margin ||
-            rawY > vh + margin
-          ) {
-            it.sx = null;
-            it.sy = null;
-            it.activeSource = null;
-            return;
-          }
-
-          const sourceChanged = it.activeSource !== source;
-          it.activeSource = source;
-
-          if (it.sx === null || (isDebug && sourceChanged)) {
-            it.sx = rawX;
-            it.sy = rawY;
-          } else {
-            const dist = Math.hypot(rawX - it.sx, rawY - it.sy);
-            if (dist > deadzone || sourceChanged) {
-              const baseAlpha = dist > 45 ? 0.72 : 0.42;
-              const factor = isDebug ? 1 : 1 - Math.pow(1 - baseAlpha, dtAr * 60);
-              it.sx += (rawX - it.sx) * factor;
-              it.sy += (rawY - it.sy) * factor;
-            }
-          }
+          it.isLiveNow = false;
         });
+        return;
       }
+
+      scene.updateMatrixWorld(true);
+      const cRect = renderer.domElement.getBoundingClientRect();
+      const ovSt = overviewIdx !== null ? anchorsByIndex.get(overviewIdx) : null;
+      const margin = isDebug ? 140 : 95;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      items.forEach((it) => {
+        const closeSt = anchorsByIndex.get(it.targetIndex);
+        let activeNode = null;
+        let source = null;
+
+        // Ưu tiên ảnh cận cụm khi đang lia sát; tự dùng ảnh toàn hồ khi nhìn tổng thể
+        if (closeSt && closeSt.isTracking) {
+          activeNode = it.node;
+          source = "closeup";
+        } else if (it.overviewNode && ovSt && ovSt.isTracking) {
+          activeNode = it.overviewNode;
+          source = "overview";
+        }
+
+        if (!activeNode) {
+          it.isLiveNow = false;
+          return;
+        }
+
+        activeNode.getWorldPosition(tmpVec);
+        tmpVec.project(camera);
+        if (tmpVec.z < -1 || tmpVec.z > 1) {
+          it.isLiveNow = false;
+          return;
+        }
+
+        const rawX = cRect.left + (tmpVec.x * 0.5 + 0.5) * cRect.width;
+        const rawY = cRect.top + (-tmpVec.y * 0.5 + 0.5) * cRect.height;
+
+        if (rawX < -margin || rawX > vw + margin || rawY < -margin || rawY > vh + margin) {
+          it.isLiveNow = false;
+          return;
+        }
+
+        const sourceChanged = it.activeSource !== source;
+        it.activeSource = source;
+        it.isLiveNow = true;
+        it.lastSeenAt = now;
+
+        if (it.sx === null || (isDebug && sourceChanged)) {
+          it.sx = rawX;
+          it.sy = rawY;
+        } else {
+          const dist = Math.hypot(rawX - it.sx, rawY - it.sy);
+          if (dist > deadzone || sourceChanged) {
+            const baseAlpha = dist > 55 ? 0.52 : 0.28;
+            const factor = isDebug ? 1 : 1 - Math.pow(1 - baseAlpha, dtAr * 60);
+            it.sx += (rawX - it.sx) * factor;
+            it.sy += (rawY - it.sy) * factor;
+          }
+        }
+      });
     });
   } catch (err) {
     console.error(err);
@@ -1078,12 +1170,13 @@ async function startAR() {
   }
 }
 
-// 8. Nút Ghim hình (hỗ trợ cả khung toàn hồ lẫn khung cận cụm)
+// 8. Nút Ghim hình (ghim được cả khi đang live lẫn khi đang giữ đệm chống rung)
 freezeBtn.addEventListener("click", () => {
   if (!arStarted || is2DMode) return;
   if (!isFrozen) {
     const video = arContainer.querySelector("video");
-    if (!video || !isAnyTracking() || video.readyState < 2) {
+    const canFreeze = video && video.readyState >= 2 && (isAnyTracking() || hasVisibleDotsOnScreen());
+    if (!canFreeze) {
       showToast("Hãy hướng camera bắt trúng hồ hoặc cụm cây trước khi ghim hình.", 2200);
       return;
     }
@@ -1120,10 +1213,20 @@ freezeBtn.addEventListener("click", () => {
         const closeSt = anchorsByIndex.get(it.targetIndex);
         if (closeSt && closeSt.wasFrozenTracking) {
           it.frozenSource = "closeup";
+          it.frozenScreenX = it.sx;
+          it.frozenScreenY = it.sy;
         } else if (it.overviewNode && ovSt && ovSt.wasFrozenTracking) {
           it.frozenSource = "overview";
+          it.frozenScreenX = it.sx;
+          it.frozenScreenY = it.sy;
+        } else if (it.sx !== null && it.sy !== null) {
+          it.frozenSource = "screen";
+          it.frozenScreenX = it.sx;
+          it.frozenScreenY = it.sy;
         } else {
           it.frozenSource = null;
+          it.frozenScreenX = null;
+          it.frozenScreenY = null;
         }
       });
     }
@@ -1145,13 +1248,17 @@ freezeBtn.addEventListener("click", () => {
       st.wasFrozenTracking = false;
     }
 
+    const now = performance.now();
     items.forEach((it) => {
       it.frozenSource = null;
+      it.frozenScreenX = null;
+      it.frozenScreenY = null;
       if (!isItemCurrentlyTracked(it)) {
-        it.sx = null;
-        it.sy = null;
-        it.activeSource = null;
-        it.strokeProgress = 0;
+        it.isLiveNow = false;
+        it.lastSeenAt = now - DOT_HOLD_FADE_START_MS + 400; // Mờ nhẹ mượt sau khi bỏ ghim
+      } else {
+        it.isLiveNow = true;
+        it.lastSeenAt = now;
       }
     });
 
@@ -1159,7 +1266,7 @@ freezeBtn.addEventListener("click", () => {
     freezeBtn.textContent = "Ghim hình";
     freezeBtn.classList.remove("active");
     hideToast();
-    if (!isAnyTracking()) {
+    if (!isAnyTracking() && !hasVisibleDotsOnScreen()) {
       setOverlayVisible(false);
       scanHint.hidden = allDiscoveredNotified || !congratsModal.hidden;
     }
@@ -1198,6 +1305,8 @@ function toggle2DMode(forceOn) {
       startAR();
     } else {
       items.forEach((it) => {
+        it.cardX = null;
+        it.cardY = null;
         if (isFrozen) {
           if (!projectFrozenItem(it)) {
             it.sx = null;
@@ -1205,6 +1314,8 @@ function toggle2DMode(forceOn) {
             it.strokeProgress = 0;
           }
         } else if (!isItemCurrentlyTracked(it)) {
+          it.isLiveNow = false;
+          it.lastSeenAt = 0;
           it.sx = null;
           it.sy = null;
           it.activeSource = null;
