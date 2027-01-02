@@ -5,95 +5,95 @@
     "photo2d": "./images/ho1-overview.jpg",
     "dotImage": "./images/dot.png",
     "plants": [
-      {
-        "id": "ho1-loai-1",
-        "name": "HỔ NHĨ",
-        "scientific": "Strawberry begonia",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 18.0,
-        "y2d": 38.0,
-        "closeup": "./images/ho1-1.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      },
-      {
-        "id": "ho1-loai-2",
-        "name": "DƯƠNG XỈ CHUỖI NGỌC",
-        "scientific": "Nephrolepis cordifolia",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 39.0,
-        "y2d": 32.0,
-        "closeup": "./images/ho1-2.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      },
-      {
-        "id": "ho1-loai-3",
-        "name": "DƯƠNG XỈ MINI",
-        "scientific": "Nephrolepis",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 61.0,
-        "y2d": 32.0,
-        "closeup": "./images/ho1-3.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      },
-      {
-        "id": "ho1-loai-4",
-        "name": "MÔN LÁ TIM MINI",
-        "scientific": "Syngonium podophyllum",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 82.0,
-        "y2d": 38.0,
-        "closeup": "./images/ho1-4.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      },
-      {
-        "id": "ho1-loai-5",
-        "name": "DƯƠNG XỈ CHÂN THỎ",
-        "scientific": "Davallia fejeensis",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 20.0,
-        "y2d": 62.0,
-        "closeup": "./images/ho1-5.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      },
-      {
-        "id": "ho1-loai-6",
-        "name": "DƯƠNG XỈ MINI",
-        "scientific": "Nephrolepis",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 40.0,
-        "y2d": 66.0,
-        "closeup": "./images/ho1-6.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      },
-      {
-        "id": "ho1-loai-7",
-        "name": "HỔ NHĨ LÙN",
-        "scientific": "Saxifraga stolonifera 'Yakushima'",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 60.0,
-        "y2d": 66.0,
-        "closeup": "./images/ho1-7.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      },
-      {
-        "id": "ho1-loai-8",
-        "name": "RÊU SAO CẠN",
-        "scientific": "Syntrichia ruralis",
-        "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
-        "x2d": 80.0,
-        "y2d": 62.0,
-        "closeup": "./images/ho1-8.jpg",
-        "cx": 50.0,
-        "cy": 50.0
-      }
-    ]
+  {
+    "id": "ho1-loai-1",
+    "name": "HỔ NHĨ",
+    "scientific": "Strawberry begonia",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 27,
+    "y2d": 71.1,
+    "closeup": "./images/ho1-1.jpg",
+    "cx": 50,
+    "cy": 50
+  },
+  {
+    "id": "ho1-loai-2",
+    "name": "DƯƠNG XỈ CHUỖI NGỌC",
+    "scientific": "Nephrolepis cordifolia",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 4,
+    "y2d": 68.2,
+    "closeup": "./images/ho1-2.jpg",
+    "cx": 50,
+    "cy": 50
+  },
+  {
+    "id": "ho1-loai-3",
+    "name": "DƯƠNG XỈ MINI",
+    "scientific": "Nephrolepis",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 32,
+    "y2d": 59.3,
+    "closeup": "./images/ho1-3.jpg",
+    "cx": 50,
+    "cy": 50
+  },
+  {
+    "id": "ho1-loai-4",
+    "name": "MÔN LÁ TIM MINI",
+    "scientific": "Syngonium podophyllum",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 93.4,
+    "y2d": 65.4,
+    "closeup": "./images/ho1-4.jpg",
+    "cx": 50,
+    "cy": 50
+  },
+  {
+    "id": "ho1-loai-5",
+    "name": "DƯƠNG XỈ CHÂN THỎ",
+    "scientific": "Davallia fejeensis",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 93.3,
+    "y2d": 55.9,
+    "closeup": "./images/ho1-5.jpg",
+    "cx": 50,
+    "cy": 50
+  },
+  {
+    "id": "ho1-loai-6",
+    "name": "DƯƠNG XỈ MINI",
+    "scientific": "Nephrolepis",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 75.1,
+    "y2d": 58.2,
+    "closeup": "./images/ho1-6.jpg",
+    "cx": 50,
+    "cy": 50
+  },
+  {
+    "id": "ho1-loai-7",
+    "name": "HỔ NHĨ LÙN",
+    "scientific": "Saxifraga stolonifera 'Yakushima'",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 78.4,
+    "y2d": 73.5,
+    "closeup": "./images/ho1-7.jpg",
+    "cx": 50,
+    "cy": 50
+  },
+  {
+    "id": "ho1-loai-8",
+    "name": "RÊU SAO CẠN",
+    "scientific": "Syntrichia ruralis",
+    "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
+    "x2d": 53.6,
+    "y2d": 49.4,
+    "closeup": "./images/ho1-8.jpg",
+    "cx": 50,
+    "cy": 50
+  }
+]
   },
   "2": {
     "title": "Cây Thời Gian",
