@@ -29,19 +29,35 @@ const statusText = el("statusText");
 const plantCard = el("plantCard");
 const inAppWarning = el("inAppWarning");
 
-// Tốc độ đường ziczac (giây): tăng 0.55 lên 0.70 nếu muốn chậm hơn nữa
+// --- CẤU HÌNH GHIM CHẶT DOT (v10) ---
+// TRACK_MIN_CF: càng nhỏ càng đứng yên vững (giảm rung vi mô khi cầm tĩnh)
+const TRACK_MIN_CF = 0.0005;
+// TRACK_BETA: tăng để khi lia máy dot dính sát cây ngay, không trượt trễ phía sau
+const TRACK_BETA = 15;
+// Số khung hình xác nhận liên tiếp trước khi hiện dot (chặn nhận nhầm làm nhảy dot)
+const TRACK_WARMUP_FRAMES = 5;
+// Số khung hình chịu rung/nhòe nhẹ trước khi nhả target
+const TRACK_MISS_FRAMES = 15;
+
+// Giữ đệm ngắn (đủ qua nhịp chớp mắt, không đóng băng lâu trên màn hình khi lia máy)
+const DOT_HOLD_MS = 750;
+const DOT_HOLD_FADE_START_MS = 380;
+
+// Khử rung vi mô + chặn cú nhảy đột biến do lóa kính
+const DOT_DEADZONE_PX = 1.8;
+const CARD_DEADZONE_PX = 4.0;
+const MAX_FRAME_JUMP_PX = 110;
+const JUMP_CONFIRM_FRAMES = 3;
+// Ảnh cận phải bám ổn định liên tục (ms) mới chuyển quyền từ Toàn hồ sang Cận
+const SOURCE_SWITCH_LOCK_MS = 280;
+// Độ bám sát gần 1:1 sau khi MindAR và median3 đã lọc mượt
+const DOT_FOLLOW_ALPHA_FAST = 0.85;
+const DOT_FOLLOW_ALPHA_NORMAL = 0.65;
+
+// Tốc độ đường ziczac (giây)
 const ZIGZAG_OPEN_DURATION = 0.55;
 const ZIGZAG_CLOSE_DURATION = 0.28;
-// Khung thông tin bắt đầu mờ hiện khi đường ziczac vẽ được 65% chiều dài
 const CARD_REVEAL_PROGRESS = 0.65;
-
-// Thời gian đệm giữ dot khi rung tay hoặc tạm mất tracking (ms)
-const DOT_HOLD_MS = 2800;
-const DOT_HOLD_FADE_START_MS = 2000;
-
-// Chống rung vi mô cho chấm & khung chữ
-const DOT_DEADZONE_PX = 2.2;
-const CARD_DEADZONE_PX = 3.5;
 
 // Thời gian hiển thị bảng chúc mừng giữa màn hình (3,8 giây)
 const CONGRATS_DURATION_MS = 3800;
@@ -84,6 +100,22 @@ let allDiscoveredNotified = false;
 
 const tmpVec = new THREE.Vector3();
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+function median3(arr) {
+  if (arr.length === 1) return arr[0];
+  if (arr.length === 2) return (arr[0] + arr[1]) * 0.5;
+  const a = arr[0];
+  const b = arr[1];
+  const c = arr[2];
+  return Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
+}
+
+function resetItemFilter(it) {
+  it.histX = [];
+  it.histY = [];
+  it.spikeCount = 0;
+  it.closeupStableSince = 0;
+}
 
 function gentleVibrate(ms = 10) {
   try {
@@ -234,7 +266,7 @@ function isItemHiddenCompleted(it) {
 function updateDebugSubtitle() {
   if (!isDebug || !tankData) return;
   if (is2DMode) {
-    el("tankSubtitle").textContent = "DEBUG 2D · Kéo x2d / y2d để đặt chấm chuẩn";
+    el("tankSubtitle").textContent = "DEBUG 2D v10 · Kéo x2d / y2d để đặt chấm chuẩn";
     return;
   }
   const active = [];
@@ -252,14 +284,14 @@ function updateDebugSubtitle() {
     }
   }
   if (active.length > 0) {
-    el("tankSubtitle").textContent = `DEBUG [LIVE] · ${active.join(" | ")}`;
+    el("tankSubtitle").textContent = `DEBUG [LIVE v10] · ${active.join(" | ")}`;
   } else if (hasVisibleDotsOnScreen() && !isFrozen) {
-    el("tankSubtitle").textContent = "DEBUG [HOLD] · Đang giữ đệm chống rung";
+    el("tankSubtitle").textContent = "DEBUG [HOLD v10] · Đang giữ đệm ngắn";
   } else if (isFrozen) {
-    el("tankSubtitle").textContent = "DEBUG [GHIM] · Kéo thanh trượt để đặt vị trí";
+    el("tankSubtitle").textContent = "DEBUG [GHIM v10] · Kéo thanh trượt (ưu tiên Z gần 0)";
   } else {
     const ovNote = overviewIdx !== null ? `chờ #${overviewIdx}` : "không có overview";
-    el("tankSubtitle").textContent = `DEBUG · Chưa bắt ảnh nào (${ovNote})`;
+    el("tankSubtitle").textContent = `DEBUG v10 · Chưa bắt ảnh nào (${ovNote})`;
   }
 }
 
@@ -307,7 +339,7 @@ function projectFrozenItem(it) {
   return false;
 }
 
-// Camera cân bằng tốc độ 960×540 + lấy nét liên tục (nhanh hơn 720p, bớt nhòe khi lia)
+// Camera cân bằng tốc độ 960×540 + lấy nét liên tục
 function installBalancedFastCameraPatch() {
   if (
     window._arFastCamPatched ||
@@ -421,7 +453,7 @@ async function initData() {
   }
 }
 
-// 3. Tạo chấm thiết kế dot.png (vùng chạm 56px, phản hồi tức thì) và đường ziczac
+// 3. Tạo chấm dot.png và đường ziczac
 function buildOverlayElements() {
   svgLayer.innerHTML = "";
   dotsLayer.innerHTML = "";
@@ -473,7 +505,7 @@ function buildOverlayElements() {
       fallback.hidden = false;
       if (isDebug && dbgDotStatus) {
         dbgDotStatus.hidden = false;
-        dbgDotStatus.textContent = `Không tải được ${rawDot} (đang dùng chấm xanh dự phòng). Kiểm tra file dot.png trong thư mục images/.`;
+        dbgDotStatus.textContent = `Không tải được ${rawDot} (đang dùng chấm xanh dự phòng).`;
       }
     };
 
@@ -512,6 +544,10 @@ function buildOverlayElements() {
       frozenScreenY: null,
       isLiveNow: false,
       lastSeenAt: 0,
+      histX: [],
+      histY: [],
+      spikeCount: 0,
+      closeupStableSince: 0,
       lineEl,
       endDot,
       dotBtn,
@@ -529,11 +565,11 @@ function buildOverlayElements() {
     if (overviewIdx === null) {
       dbgDotStatus.hidden = false;
       dbgDotStatus.textContent =
-        "Lưu ý: plants.json thiếu overviewTargetIndex: 0 nên chưa bật chế độ hiện sẵn 8 dot toàn hồ.";
+        "Lưu ý: plants.json thiếu overviewTargetIndex: 0 nên chưa bật chế độ hiện sẵn dot toàn hồ.";
     } else if (overlap) {
       dbgDotStatus.hidden = false;
       dbgDotStatus.textContent =
-        `Lưu ý: có loài trùng targetIndex với ảnh toàn hồ (#${overviewIdx}). Hãy đặt #0 = ảnh toàn hồ, các loài = #1..#${items.length}.`;
+        `Lưu ý: có loài trùng targetIndex với ảnh toàn hồ (#${overviewIdx}). Hãy đặt #0 = toàn hồ, loài = #1..#${items.length}.`;
     }
   }
 
@@ -667,7 +703,7 @@ document.addEventListener("click", (e) => {
   selectPlant(null);
 });
 
-// 5. Gợi ý nhẹ khi mới bắt được toàn hồ hoặc 1 cụm cận
+// 5. Gợi ý nhẹ khi bắt được toàn hồ hoặc 1 cụm cận
 function updateDotsVisibilityState(visibleReadyItems) {
   focusRing.classList.remove("is-visible");
   if (visibleReadyItems.length === 0) return;
@@ -690,7 +726,7 @@ function updateDotsVisibilityState(visibleReadyItems) {
   }
 }
 
-// 6. Vòng lặp 60fps: đệm giữ dot chống nhấp nháy + đường ziczac mượt + khử rung khung chữ
+// 6. Vòng lặp 60fps: vẽ đường ziczac + giữ khung chữ ổn định
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
@@ -769,14 +805,13 @@ function updateStroke(it, dt, vw, vh, cardW, cardH) {
     } else {
       const cDist = Math.hypot(targetCardX - it.cardX, targetCardY - it.cardY);
       if (cDist > CARD_DEADZONE_PX) {
-        const cFactor = 1 - Math.pow(1 - 0.22, dt * 60);
+        const cFactor = clamp(1 - Math.pow(1 - 0.3, dt * 60), 0, 1);
         it.cardX += (targetCardX - it.cardX) * cFactor;
         it.cardY += (targetCardY - it.cardY) * cFactor;
       }
     }
     plantCard.style.transform = `translate3d(${it.cardX.toFixed(1)}px, ${it.cardY.toFixed(1)}px, 0)`;
 
-    // Điều chỉnh điểm cuối đường ziczac dính khít vào viền khung đã khử rung
     if (fitsBeside) {
       endX = dir === 1 ? it.cardX : it.cardX + cardW;
       endY = clamp(p3y, it.cardY + 14, it.cardY + cardH - 14);
@@ -879,6 +914,7 @@ function animateOverlay() {
           it.sy = null;
           it.activeSource = null;
           it.strokeProgress = 0;
+          resetItemFilter(it);
         }
       }
     }
@@ -919,7 +955,7 @@ function animateOverlay() {
   requestAnimationFrame(animateOverlay);
 }
 
-// 7. Khởi động Camera WebAR (bắt nhanh, giữ lì chống rung, hỗ trợ Toàn hồ #0 + 8 Cận #1..#8)
+// 7. Khởi động Camera WebAR (Hard-Lock: warmup 5 + lọc median3 + chặn nhảy đột biến + khóa nguồn)
 async function startAR() {
   if (!tankData) {
     statusText.textContent = "Chưa tải được dữ liệu plants.json.";
@@ -961,10 +997,10 @@ async function startAR() {
       uiLoading: "no",
       uiScanning: "no",
       uiError: "no",
-      filterMinCF: 0.0004,
-      filterBeta: 0.008,
-      warmupTolerance: 1,
-      missTolerance: 35,
+      filterMinCF: TRACK_MIN_CF,
+      filterBeta: TRACK_BETA,
+      warmupTolerance: TRACK_WARMUP_FRAMES,
+      missTolerance: TRACK_MISS_FRAMES,
     });
 
     const { renderer, scene, camera } = mindarThree;
@@ -1050,7 +1086,6 @@ async function startAR() {
         }
       };
 
-      // Không xóa ngay sx/sy và không tự đóng khung thông tin khi mất cam chớp nhoáng
       anchor.onTargetLost = () => {
         state.isTracking = false;
         if (lastAlreadyToastTarget === idx) lastAlreadyToastTarget = null;
@@ -1097,6 +1132,7 @@ async function startAR() {
       if (!isAnyTracking()) {
         items.forEach((it) => {
           it.isLiveNow = false;
+          it.closeupStableSince = 0;
         });
         return;
       }
@@ -1110,14 +1146,28 @@ async function startAR() {
 
       items.forEach((it) => {
         const closeSt = anchorsByIndex.get(it.targetIndex);
+        const closeLive = Boolean(closeSt && closeSt.isTracking);
+        const ovLive = Boolean(it.overviewNode && ovSt && ovSt.isTracking);
+
+        if (closeLive) {
+          if (it.closeupStableSince === 0) it.closeupStableSince = now;
+        } else {
+          it.closeupStableSince = 0;
+        }
+
         let activeNode = null;
         let source = null;
 
-        // Ưu tiên ảnh cận cụm khi đang lia sát; tự dùng ảnh toàn hồ khi nhìn tổng thể
-        if (closeSt && closeSt.isTracking) {
+        // Khóa nguồn chống chớp qua lại giữa Toàn hồ (#0) và Cận (#k)
+        if (
+          closeLive &&
+          (!ovLive ||
+            it.activeSource === "closeup" ||
+            now - it.closeupStableSince >= SOURCE_SWITCH_LOCK_MS)
+        ) {
           activeNode = it.node;
           source = "closeup";
-        } else if (it.overviewNode && ovSt && ovSt.isTracking) {
+        } else if (ovLive) {
           activeNode = it.overviewNode;
           source = "overview";
         }
@@ -1147,17 +1197,48 @@ async function startAR() {
         it.isLiveNow = true;
         it.lastSeenAt = now;
 
-        if (it.sx === null || (isDebug && sourceChanged)) {
+        if (it.sx === null || sourceChanged) {
           it.sx = rawX;
           it.sy = rawY;
-        } else {
-          const dist = Math.hypot(rawX - it.sx, rawY - it.sy);
-          if (dist > deadzone || sourceChanged) {
-            const baseAlpha = dist > 55 ? 0.52 : 0.28;
-            const factor = isDebug ? 1 : 1 - Math.pow(1 - baseAlpha, dtAr * 60);
-            it.sx += (rawX - it.sx) * factor;
-            it.sy += (rawY - it.sy) * factor;
-          }
+          it.histX = [rawX];
+          it.histY = [rawY];
+          it.spikeCount = 0;
+          return;
+        }
+
+        // Chặn khung hình nhảy đột biến bất thường (do lóa kính / nhận nhầm góc)
+        const rawJump = Math.hypot(rawX - it.sx, rawY - it.sy);
+        if (rawJump > MAX_FRAME_JUMP_PX) {
+          it.spikeCount += 1;
+          if (it.spikeCount < JUMP_CONFIRM_FRAMES) return;
+          it.spikeCount = 0;
+          it.histX = [rawX];
+          it.histY = [rawY];
+          it.sx = rawX;
+          it.sy = rawY;
+          return;
+        }
+        it.spikeCount = 0;
+
+        // Lọc trung vị 3 mẫu liên tiếp để cắt rung giật 1 frame
+        it.histX.push(rawX);
+        it.histY.push(rawY);
+        if (it.histX.length > 3) it.histX.shift();
+        if (it.histY.length > 3) it.histY.shift();
+
+        const medX = median3(it.histX);
+        const medY = median3(it.histY);
+        const dist = Math.hypot(medX - it.sx, medY - it.sy);
+
+        if (dist > deadzone) {
+          const baseAlpha = isDebug
+            ? 0.78
+            : dist > 24
+              ? DOT_FOLLOW_ALPHA_FAST
+              : DOT_FOLLOW_ALPHA_NORMAL;
+          const factor = clamp(1 - Math.pow(1 - baseAlpha, dtAr * 60), 0, 1);
+          it.sx += (medX - it.sx) * factor;
+          it.sy += (medY - it.sy) * factor;
         }
       });
     });
@@ -1170,7 +1251,7 @@ async function startAR() {
   }
 }
 
-// 8. Nút Ghim hình (ghim được cả khi đang live lẫn khi đang giữ đệm chống rung)
+// 8. Nút Ghim hình
 freezeBtn.addEventListener("click", () => {
   if (!arStarted || is2DMode) return;
   if (!isFrozen) {
@@ -1253,9 +1334,10 @@ freezeBtn.addEventListener("click", () => {
       it.frozenSource = null;
       it.frozenScreenX = null;
       it.frozenScreenY = null;
+      resetItemFilter(it);
       if (!isItemCurrentlyTracked(it)) {
         it.isLiveNow = false;
-        it.lastSeenAt = now - DOT_HOLD_FADE_START_MS + 400; // Mờ nhẹ mượt sau khi bỏ ghim
+        it.lastSeenAt = now - DOT_HOLD_FADE_START_MS;
       } else {
         it.isLiveNow = true;
         it.lastSeenAt = now;
@@ -1307,6 +1389,7 @@ function toggle2DMode(forceOn) {
       items.forEach((it) => {
         it.cardX = null;
         it.cardY = null;
+        resetItemFilter(it);
         if (isFrozen) {
           if (!projectFrozenItem(it)) {
             it.sx = null;
@@ -1335,7 +1418,7 @@ mode2DBtn.addEventListener("click", () => toggle2DMode());
 open2DStartBtn.addEventListener("click", () => toggle2DMode(true));
 startBtn.addEventListener("click", startAR);
 
-// 10. Bảng cân chỉnh tọa độ ẩn 3 trong 1 (?ho=1&debug=1): AR Cận + AR Toàn hồ + Sơ đồ 2D
+// 10. Bảng cân chỉnh tọa độ ẩn 3 trong 1 (?ho=1&debug=1)
 function setupDebugPanel() {
   const panel = el("debugPanel");
   const modeBadge = el("dbgModeBadge");
