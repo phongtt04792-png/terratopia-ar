@@ -7,8 +7,8 @@
     "plants": [
       {
         "id": "ho1-loai-1",
-        "name": "Tên loài 1",
-        "scientific": "Tên khoa học 1",
+        "name": "HỔ NHĨ",
+        "scientific": "Strawberry begonia",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 18.0,
         "y2d": 38.0,
@@ -18,8 +18,8 @@
       },
       {
         "id": "ho1-loai-2",
-        "name": "Tên loài 2",
-        "scientific": "Tên khoa học 2",
+        "name": "DƯƠNG XỈ CHUỖI NGỌC",
+        "scientific": "Nephrolepis cordifolia",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 39.0,
         "y2d": 32.0,
@@ -29,8 +29,8 @@
       },
       {
         "id": "ho1-loai-3",
-        "name": "Tên loài 3",
-        "scientific": "Tên khoa học 3",
+        "name": "DƯƠNG XỈ MINI",
+        "scientific": "Nephrolepis",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 61.0,
         "y2d": 32.0,
@@ -40,8 +40,8 @@
       },
       {
         "id": "ho1-loai-4",
-        "name": "Tên loài 4",
-        "scientific": "Tên khoa học 4",
+        "name": "MÔN LÁ TIM MINI",
+        "scientific": "Syngonium podophyllum",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 82.0,
         "y2d": 38.0,
@@ -51,8 +51,8 @@
       },
       {
         "id": "ho1-loai-5",
-        "name": "Tên loài 5",
-        "scientific": "Tên khoa học 5",
+        "name": "DƯƠNG XỈ CHÂN THỎ",
+        "scientific": "Davallia fejeensis",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 20.0,
         "y2d": 62.0,
@@ -62,8 +62,8 @@
       },
       {
         "id": "ho1-loai-6",
-        "name": "Tên loài 6",
-        "scientific": "Tên khoa học 6",
+        "name": "DƯƠNG XỈ MINI",
+        "scientific": "Nephrolepis",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 40.0,
         "y2d": 66.0,
@@ -73,8 +73,8 @@
       },
       {
         "id": "ho1-loai-7",
-        "name": "Tên loài 7",
-        "scientific": "Tên khoa học 7",
+        "name": "HỔ NHĨ LÙN",
+        "scientific": "Saxifraga stolonifera 'Yakushima'",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 60.0,
         "y2d": 66.0,
@@ -84,8 +84,8 @@
       },
       {
         "id": "ho1-loai-8",
-        "name": "Tên loài 8",
-        "scientific": "Tên khoa học 8",
+        "name": "RÊU SAO CẠN",
+        "scientific": "Syntrichia ruralis",
         "note": "Mô tả ngắn gọn đặc điểm loài cây này.",
         "x2d": 80.0,
         "y2d": 62.0,
