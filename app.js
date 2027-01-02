@@ -29,7 +29,11 @@ const statusText = el("statusText");
 const plantCard = el("plantCard");
 const inAppWarning = el("inAppWarning");
 
-// --- CẤU HÌNH KHÓA CỨNG KHUNG ẢNH GỐC (v12) ---
+// --- CẤU HÌNH CAMERA & KHÓA CỨNG KHUNG ẢNH GỐC (v13) ---
+// 0) Độ phân giải camera tối đa (Full HD 1920×1080); nếu máy nóng hoặc giật thì đổi thành 1280 và 720
+const CAM_WIDTH = 1920;
+const CAM_HEIGHT = 1080;
+
 // 1) Ép dùng DUY NHẤT ảnh Toàn hồ (#0) nếu bạn đã căn đủ ox/oy (đổi false -> true để chấm dứt mọi lỗi nhảy ảnh)
 const ONLY_OVERVIEW_MODE = false;
 // 2) Khóa phẳng Z = 0 và oz = 0 để nghiêng nhẹ máy không văng dot khỏi gốc cây
@@ -296,6 +300,7 @@ function getFrameMismatchTag() {
   if (!arRenderer) return "";
   const vid = arContainer.querySelector("video");
   if (!vid || vid.readyState < 2) return "";
+  const resTag = ` | ${vid.videoWidth}x${vid.videoHeight}`;
   const cRect = arRenderer.domElement.getBoundingClientRect();
   const vRect = vid.getBoundingClientRect();
   if (
@@ -304,15 +309,15 @@ function getFrameMismatchTag() {
     Math.abs(cRect.left - vRect.left) > 4 ||
     Math.abs(cRect.top - vRect.top) > 4
   ) {
-    return " | LECH-KHUNG";
+    return `${resTag} | LECH-KHUNG`;
   }
-  return "";
+  return resTag;
 }
 
 function updateDebugSubtitle() {
   if (!isDebug || !tankData) return;
   if (is2DMode) {
-    el("tankSubtitle").textContent = "DEBUG 2D v12 · Kéo x2d / y2d để đặt chấm chuẩn";
+    el("tankSubtitle").textContent = "DEBUG 2D v13 · Kéo x2d / y2d để đặt chấm chuẩn";
     return;
   }
   const active = [];
@@ -330,14 +335,15 @@ function updateDebugSubtitle() {
   const mismatch = getFrameMismatchTag();
   if (active.length > 0) {
     el("tankSubtitle").textContent =
-      `LIVE v12 ${active.join(",")} | sw:${targetSwitchCount} rej:${totalRej} ang:${maxAng.toFixed(1)}° off:${Math.round(maxOff)}px${mismatch}`;
+      `LIVE v13 ${active.join(",")} | sw:${targetSwitchCount} rej:${totalRej} ang:${maxAng.toFixed(1)}° off:${Math.round(maxOff)}px${mismatch}`;
   } else if (hasVisibleDotsOnScreen() && !isFrozen) {
-    el("tankSubtitle").textContent = `HOLD v12 | sw:${targetSwitchCount} rej:${totalRej}${mismatch}`;
+    el("tankSubtitle").textContent = `HOLD v13 | sw:${targetSwitchCount} rej:${totalRej}${mismatch}`;
   } else if (isFrozen) {
-    el("tankSubtitle").textContent = `GHIM v12 · Kéo thanh trượt đặt tọa độ${FORCE_ZERO_Z ? " (Z=0)" : ""}`;
+    el("tankSubtitle").textContent = `GHIM v13 · Kéo thanh trượt đặt tọa độ${FORCE_ZERO_Z ? " (Z=0)" : ""}${mismatch}`;
   } else {
     const ovNote = overviewIdx !== null ? `chờ #${overviewIdx}` : "không có overview";
-    el("tankSubtitle").textContent = `DEBUG v12 · Chưa bắt ảnh (${ovNote})${ONLY_OVERVIEW_MODE ? " · CHỈ TOÀN HỒ" : ""}`;
+    el("tankSubtitle").textContent =
+      `DEBUG v13 · Chưa bắt ảnh (${ovNote})${ONLY_OVERVIEW_MODE ? " · CHỈ TOÀN HỒ" : ""}${mismatch}`;
   }
 }
 
@@ -520,7 +526,7 @@ function updateFilteredAnchorPose(st, camera, cRect, dtAr, now) {
   return true;
 }
 
-// Camera cân bằng tốc độ 960×540 + lấy nét liên tục
+// Camera sắc nét tối đa 1920×1080 (Full HD), tự hạ 1280×720 nếu máy không hỗ trợ
 function installBalancedFastCameraPatch() {
   if (
     window._arFastCamPatched ||
@@ -539,7 +545,22 @@ function installBalancedFastCameraPatch() {
 
     const baseVideo = { ...constraints.video };
     const candidates = [
-      { ...constraints, video: { ...baseVideo, width: { ideal: 960 }, height: { ideal: 540 } } },
+      {
+        ...constraints,
+        video: {
+          ...baseVideo,
+          width: { ideal: CAM_WIDTH },
+          height: { ideal: CAM_HEIGHT },
+        },
+      },
+      {
+        ...constraints,
+        video: {
+          ...baseVideo,
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+      },
       constraints,
     ];
 
@@ -761,7 +782,7 @@ function buildOverlayElements() {
       dbgDotStatus.textContent = "Đang bật ONLY_OVERVIEW_MODE (khóa duy nhất ảnh Toàn hồ #0).";
     } else if (hasNonZeroZ) {
       dbgDotStatus.hidden = false;
-      dbgDotStatus.textContent = "Phát hiện Z/oz khác 0 trong plants.json — bản v12 đã tự ép phẳng về 0 để chống văng dot.";
+      dbgDotStatus.textContent = "Phát hiện Z/oz khác 0 trong plants.json — bản v13 đã tự ép phẳng về 0 để chống văng dot.";
     }
   }
 
@@ -1154,7 +1175,7 @@ function animateOverlay() {
   requestAnimationFrame(animateOverlay);
 }
 
-// 7. Khởi động Camera WebAR (v12: maxTrack = 1 + lọc/kiểm duyệt thẳng ma trận 3D anchor)
+// 7. Khởi động Camera WebAR (v13: Full HD 1080p + maxTrack = 1 + lọc/kiểm duyệt ma trận 3D anchor)
 async function startAR() {
   if (!tankData) {
     statusText.textContent = "Chưa tải được dữ liệu plants.json.";
