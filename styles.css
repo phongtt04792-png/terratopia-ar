@@ -89,7 +89,7 @@ html, body {
 }
 .callout-end-dot {
   fill: var(--accent-color);
-  transition: opacity 0.12s ease;
+  transition: opacity 0.16s ease;
 }
 
 #focusRing {
@@ -139,13 +139,13 @@ html, body {
   -webkit-user-select: none;
   touch-action: manipulation;
   will-change: transform, opacity;
-  transition: opacity 0.16s ease;
+  transition: opacity 0.18s ease;
 }
 #dotsLayer.is-visible .plant-dot.is-ready {
   visibility: visible;
   pointer-events: auto;
 }
-#dotsLayer.is-visible .plant-dot.is-ready.is-ambient { opacity: 0.22; }
+#dotsLayer.is-visible .plant-dot.is-ready.is-ambient { opacity: 0.35; }
 #dotsLayer.is-visible .plant-dot.is-ready.is-focused { opacity: 1; }
 #dotsLayer.is-visible .plant-dot.is-ready.is-dimmed { opacity: 0.28; }
 #dotsLayer.is-visible .plant-dot.is-ready.is-active { opacity: 1; }
@@ -165,11 +165,11 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  transform: scale(0.55);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale(0.58);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
-.plant-dot.is-ready.is-ambient .dot-inner { transform: scale(0.68); }
+.plant-dot.is-ready.is-ambient .dot-inner { transform: scale(0.75); }
 .plant-dot.is-ready.is-focused .dot-inner,
 .plant-dot.is-ready.is-active .dot-inner { transform: scale(1); }
 .plant-dot:active .dot-inner { transform: scale(0.86) !important; }
@@ -425,7 +425,7 @@ html, body {
   opacity: 0;
   pointer-events: none;
   will-change: transform;
-  transition: opacity 0.16s ease;
+  transition: opacity 0.32s ease;
 }
 #plantCard.is-open {
   opacity: 1;
@@ -553,7 +553,13 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.debug-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .debug-badge {
   font-size: 10px;
@@ -562,6 +568,16 @@ html, body {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+.debug-sub-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f4f7f2;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 10px;
+  cursor: pointer;
+}
+.debug-sub-btn[hidden] { display: none; }
 #dbgSelect {
   width: 100%;
   padding: 5px 6px;
@@ -574,6 +590,7 @@ html, body {
   border: none;
   border-radius: 5px;
   padding: 5px 11px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }
