@@ -39,7 +39,7 @@ const CAM_HEIGHT = 720;
 
 // 2) Đổi false -> true nếu đã căn đủ tọa độ Toàn hồ (ox, oy) để khóa duy nhất ảnh #0
 //    (chấm dứt 100% hiện tượng nhảy dot do MindAR tự chuyển sang ảnh cận khác)
-const ONLY_OVERVIEW_MODE = false;
+const ONLY_OVERVIEW_MODE = true;
 
 // 3) Bộ lọc One Euro gốc của MindAR (giữ lọc chặt cả khi tay dịch chuyển nhẹ)
 const TRACK_MIN_CF = 0.0001;
