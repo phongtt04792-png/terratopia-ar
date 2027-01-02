@@ -1,135 +1,170 @@
 <!doctype html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Terratopia WebAR</title>
-  <link rel="stylesheet" href="./styles.css?v=9" />
-
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
-        "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
-      }
-    }
-  </script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Terratopia · Khám phá hệ sinh thái hồ</title>
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body>
-  <div id="arContainer"></div>
-  <canvas id="freezeCanvas" hidden></canvas>
-
-  <div id="fallback2D" hidden>
-    <img id="fallbackImg" alt="Ảnh sơ đồ hồ terrarium" />
+  <!-- Cảnh báo trình duyệt nhúng Zalo/FB/Messenger -->
+  <div id="inAppWarning" class="inapp-warning" hidden>
+    <div class="inapp-box">
+      <p><strong>Mẹo để mở camera mượt hơn:</strong> Hãy bấm nút <b>⋯</b> góc trên và chọn <b>Mở bằng Safari / Chrome</b>.</p>
+      <button id="dismissWarnBtn" type="button" class="btn-ghost-sm">Đã hiểu</button>
+    </div>
   </div>
 
-  <svg id="svgLayer" xmlns="http://www.w3.org/2000/svg"></svg>
-  <div id="focusRing" aria-hidden="true"></div>
-  <div id="dotsLayer"></div>
+  <!-- Màn hình chào khi vừa quét QR -->
+  <section id="startScreen" class="start-screen">
+    <div class="start-glow"></div>
+    <div class="start-card">
+      <span class="start-eyebrow">TERRATOPIA EXPERIENCE</span>
+      <h1 id="startTitle">Đang tải dữ liệu hồ...</h1>
+      <p id="startDesc" class="start-desc">Hướng camera vào hồ và chụp một bức ảnh để đánh thức bản đồ các loài thực vật bên trong.</p>
+      <button id="startBtn" type="button" class="btn-primary" disabled>
+        <span class="btn-icon-cam" aria-hidden="true"></span>
+        <span>Mở Camera AR</span>
+      </button>
+      <button id="openDirectBtn" type="button" class="btn-secondary">Xem thẳng bản đồ hồ</button>
+      <p id="statusText" class="status-text"></p>
+    </div>
+  </section>
 
-  <header id="hudTop" hidden>
-    <div class="hud-info">
-      <div class="hud-title-row">
-        <div id="tankTitle" class="hud-title"></div>
-        <button id="progressBadge" class="progress-badge" type="button" hidden>0/0</button>
-      </div>
-      <div id="tankSubtitle" class="hud-sub"></div>
+  <!-- Giai đoạn 1: Camera trực tiếp + khung ngắm + hiệu ứng tia laser -->
+  <section id="cameraStage" class="stage camera-stage" hidden>
+    <video id="cameraVideo" class="camera-video" autoplay playsinline muted></video>
+    <canvas id="scanFreezeCanvas" class="scan-freeze-canvas" hidden></canvas>
+
+    <div id="viewfinder" class="viewfinder">
+      <span class="vf-corner tl"></span>
+      <span class="vf-corner tr"></span>
+      <span class="vf-corner bl"></span>
+      <span class="vf-corner br"></span>
+      <div class="vf-hint">Căn toàn bộ hồ vào khung rồi bấm chụp</div>
+    </div>
+
+    <div id="scanOverlay" class="scan-overlay" hidden>
+      <div class="scan-flash"></div>
+      <div class="scan-grid"></div>
+      <div class="scan-beam"></div>
+      <div id="scanStatusText" class="scan-status-pill">Đang phân tích hệ sinh thái hồ...</div>
+    </div>
+
+    <div id="cameraControls" class="camera-controls">
+      <button id="skipCameraBtn" type="button" class="cam-side-btn">Bỏ qua</button>
+      <button id="shutterBtn" type="button" class="shutter-btn" aria-label="Chụp ảnh hồ">
+        <span class="shutter-inner"></span>
+      </button>
+      <span class="cam-side-spacer"></span>
+    </div>
+  </section>
+
+  <!-- Giai đoạn 2: Khung ảnh Toàn hồ (chứa các chấm dot) -->
+  <section id="overviewStage" class="stage photo-stage overview-stage" hidden>
+    <img id="overviewBg" class="stage-backdrop" alt="" aria-hidden="true" />
+    <img id="overviewImg" class="stage-photo" alt="Toàn cảnh hồ Terratopia" />
+  </section>
+
+  <!-- Giai đoạn 3: Khung ảnh Cận cảnh loài -->
+  <section id="closeupStage" class="stage photo-stage closeup-stage" hidden>
+    <img id="closeupBg" class="stage-backdrop" alt="" aria-hidden="true" />
+    <img id="closeupImg" class="stage-photo" alt="Cận cảnh loài thực vật" />
+    <div id="closeupHint" class="closeup-hint">Chạm ảnh để ẩn/hiện thẻ</div>
+  </section>
+
+  <!-- Lớp vẽ đường ziczac & các chấm dot -->
+  <svg id="svgLayer" class="svg-layer" aria-hidden="true"></svg>
+  <div id="dotsLayer" class="dots-layer"></div>
+
+  <!-- Thanh HUD phía trên -->
+  <header id="hudTop" class="hud-top" hidden>
+    <div class="hud-title-wrap">
+      <div id="tankTitle" class="hud-title">Terratopia</div>
+      <div id="tankSubtitle" class="hud-subtitle">Chạm vào từng chấm để khám phá</div>
     </div>
     <div class="hud-actions">
-      <button id="freezeBtn" class="pill-btn" type="button">Ghim hình</button>
-      <button id="mode2DBtn" class="pill-btn" type="button">Sơ đồ 2D</button>
+      <button id="progressBadge" type="button" class="progress-badge" hidden>0/8 loài</button>
+      <button id="rescanBtn" type="button" class="hud-btn">Chụp lại</button>
     </div>
   </header>
 
-  <div id="scanHint" hidden>
-    <div class="scan-frame" aria-hidden="true">
-      <span class="corner tl"></span>
-      <span class="corner tr"></span>
-      <span class="corner bl"></span>
-      <span class="corner br"></span>
-    </div>
-    <p>Hướng camera vào mặt trước hồ để thấy các chấm<br />Giữ nhẹ tay hoặc <strong>lia cận 15–22 cm</strong> vào từng cụm cây để xem</p>
-  </div>
-
-  <div id="plantToast" role="status" aria-live="polite"></div>
-
-  <aside id="plantCard" aria-live="polite">
-    <button id="closeCard" type="button" aria-label="Đóng">×</button>
-    <h2 id="cardName"></h2>
+  <!-- Bảng thông tin loài (nối từ đường ziczac) -->
+  <article id="plantCard" class="plant-card" aria-live="polite">
+    <button id="closeCard" type="button" class="card-close" aria-label="Thu gọn thẻ">×</button>
+    <div class="card-kicker">CHI TIẾT LOÀI</div>
+    <h2 id="cardName" class="card-name"></h2>
     <p id="cardSci" class="card-sci"></p>
     <p id="cardNote" class="card-note"></p>
+  </article>
+
+  <!-- Nút mũi tên Back góc dưới bên phải (hiện khi xem ảnh cận) -->
+  <button id="backBtn" type="button" class="back-fab" hidden aria-label="Quay lại toàn hồ">
+    <svg class="back-fab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 12H5" />
+      <path d="M12 19l-7-7 7-7" />
+    </svg>
+    <span>Toàn hồ</span>
+  </button>
+
+  <!-- Thông báo nổi ngắn -->
+  <div id="plantToast" class="plant-toast" role="status" aria-live="polite"></div>
+
+  <!-- Bảng chúc mừng + cậu bé mascot đứng phía dưới ngước nhìn lên -->
+  <div id="congratsModal" class="congrats-modal" hidden>
+    <div class="congrats-stack">
+      <div class="congrats-card">
+        <div class="congrats-badge">★ HOÀN THÀNH ★</div>
+        <h2>Tuyệt vời!</h2>
+        <p id="congratsDesc">Bạn đã khám phá hết toàn bộ các loài trong hồ.</p>
+        <div class="congrats-bar-track">
+          <div id="congratsTimerBar" class="congrats-bar-fill"></div>
+        </div>
+        <div class="congrats-tip">Chạm bất kỳ đâu để đóng</div>
+      </div>
+      <div class="congrats-mascot-wrap">
+        <img
+          id="congratsMascot"
+          class="congrats-mascot"
+          src="./images/mascot-wow.png?v=21"
+          alt="Nhân vật Terratopia"
+          onerror="this.hidden=true"
+        />
+      </div>
+    </div>
+  </div>
+
+  <!-- Bảng Debug đặt tọa độ (?ho=1&debug=1) -->
+  <aside id="debugPanel" class="debug-panel" hidden>
+    <div class="dbg-head">
+      <span id="dbgModeBadge" class="dbg-badge">Toàn hồ (x2d / y2d)</span>
+      <div class="dbg-head-actions">
+        <button id="dbgToggleViewBtn" type="button" class="dbg-btn">Sang ảnh cận</button>
+        <button id="dbgCollapseBtn" type="button" class="dbg-btn dbg-btn-ghost">Thu gọn</button>
+      </div>
+    </div>
+    <div id="dbgBody" class="dbg-body">
+      <div class="dbg-row">
+        <select id="dbgSelect" class="dbg-select"></select>
+      </div>
+      <div class="dbg-tip">Mẹo: <b>Chạm trực tiếp lên ảnh</b> hoặc kéo thanh trượt để đặt dot.</div>
+      <div class="dbg-slider-row">
+        <label for="slX">Ngang (%)</label>
+        <input id="slX" type="range" min="0" max="100" step="0.1" value="50" />
+        <span id="valX" class="dbg-val">50.0</span>
+      </div>
+      <div class="dbg-slider-row">
+        <label for="slY">Dọc (%)</label>
+        <input id="slY" type="range" min="0" max="100" step="0.1" value="50" />
+        <span id="valY" class="dbg-val">50.0</span>
+      </div>
+      <div id="dbgPhotoStatus" class="dbg-warn" hidden></div>
+      <div class="dbg-footer">
+        <button id="dbgCopy" type="button" class="dbg-copy-btn">Copy JSON</button>
+      </div>
+    </div>
   </aside>
 
-  <div id="congratsModal" role="status" aria-live="polite" hidden>
-    <div class="congrats-card">
-      <div class="congrats-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 6 9 17l-5-5" />
-        </svg>
-      </div>
-      <h2 class="congrats-title">Chúc mừng!</h2>
-      <p id="congratsDesc" class="congrats-desc"></p>
-      <div class="congrats-timer" aria-hidden="true">
-        <div id="congratsTimerBar" class="congrats-timer-bar"></div>
-      </div>
-    </div>
-  </div>
-
-  <section id="debugPanel" hidden>
-    <div class="debug-head">
-      <span id="dbgModeBadge" class="debug-badge">AR Cận (X / Y / Z)</span>
-      <div class="debug-head-actions">
-        <button id="dbgArLayerBtn" class="debug-sub-btn" type="button">Đổi: Cận ↔ Toàn hồ</button>
-        <button id="dbgCopy" type="button">Copy JSON</button>
-      </div>
-    </div>
-    <select id="dbgSelect"></select>
-
-    <div id="dbgArSliders" class="debug-sliders">
-      <label>X (trái ↔ phải): <span id="valX">0</span>
-        <input id="slX" type="range" min="-0.70" max="0.70" step="0.005" />
-      </label>
-      <label>Y (dưới ↕ trên): <span id="valY">0</span>
-        <input id="slY" type="range" min="-0.90" max="0.90" step="0.005" />
-      </label>
-      <label>Z (gần kính ↔ sâu trong hồ): <span id="valZ">0</span>
-        <input id="slZ" type="range" min="-0.90" max="0.20" step="0.005" />
-      </label>
-    </div>
-
-    <div id="dbg2DSliders" class="debug-sliders" hidden>
-      <label>x2d (trái ↔ phải %): <span id="valX2d">50</span>%
-        <input id="slX2d" type="range" min="0" max="100" step="0.5" />
-      </label>
-      <label>y2d (trên ↕ dưới %): <span id="valY2d">50</span>%
-        <input id="slY2d" type="range" min="0" max="100" step="0.5" />
-      </label>
-    </div>
-
-    <p id="dbgDotStatus" class="debug-hint" hidden></p>
-  </section>
-
-  <div id="startScreen">
-    <div class="start-box">
-      <p class="eyebrow">TERRATOPIA · WEBAR</p>
-      <h1 id="startTitle">Đang tải...</h1>
-      <p class="start-desc">Hướng điện thoại vào hồ để thấy vị trí các loài thực vật, sau đó đưa máy lại gần từng cụm và chạm vào chấm biểu tượng để khám phá câu chuyện của từng loài.</p>
-      <button id="startBtn" class="primary-btn" type="button" disabled>Mở Camera AR</button>
-      <button id="open2DStartBtn" class="ghost-btn" type="button">Xem sơ đồ 2D (không cần camera)</button>
-      <p id="statusText" class="status-text"></p>
-    </div>
-  </div>
-
-  <div id="inAppWarning" hidden>
-    <div class="warn-box">
-      <h2>Hãy mở bằng Safari hoặc Chrome</h2>
-      <p>Bạn đang mở trong trình duyệt nội bộ (Zalo / Facebook / Messenger) nên camera AR có thể bị chặn hoặc không mượt.</p>
-      <p>Bấm nút <strong>⋮</strong> hoặc <strong>⋯</strong> ở góc màn hình → chọn <strong>Mở bằng trình duyệt</strong> để trải nghiệm tốt nhất.</p>
-      <button id="dismissWarnBtn" class="primary-btn" type="button">Tôi vẫn muốn thử tại đây</button>
-    </div>
-  </div>
-
-<script type="module" src="./app.js?v=14"></script>
+  <script type="module" src="./app.js?v=21"></script>
 </body>
 </html>
