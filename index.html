@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Terratopia WebAR</title>
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
         "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
       }
     }
@@ -49,7 +49,7 @@
       <span class="corner bl"></span>
       <span class="corner br"></span>
     </div>
-    <p>Đưa camera cách mặt kính <strong>12–25 cm</strong><br />Lia thẳng vào từng loài cây để chấm sáng hiện rõ</p>
+    <p>Hướng camera vào hồ để thấy các chấm<br />Sau đó <strong>lia cận 15–22 cm</strong> vào từng cụm cây để khám phá</p>
   </div>
 
   <div id="plantToast" role="status" aria-live="polite"></div>
@@ -78,8 +78,11 @@
 
   <section id="debugPanel" hidden>
     <div class="debug-head">
-      <span id="dbgModeBadge" class="debug-badge">AR (X / Y / Z)</span>
-      <button id="dbgCopy" type="button">Copy JSON</button>
+      <span id="dbgModeBadge" class="debug-badge">AR Cận (X / Y / Z)</span>
+      <div class="debug-head-actions">
+        <button id="dbgArLayerBtn" class="debug-sub-btn" type="button">Đổi: Cận ↔ Toàn hồ</button>
+        <button id="dbgCopy" type="button">Copy JSON</button>
+      </div>
     </div>
     <select id="dbgSelect"></select>
 
@@ -91,7 +94,7 @@
         <input id="slY" type="range" min="-0.90" max="0.90" step="0.005" />
       </label>
       <label>Z (gần kính ↔ sâu trong hồ): <span id="valZ">0</span>
-        <input id="slZ" type="range" min="-1.20" max="0.20" step="0.005" />
+        <input id="slZ" type="range" min="-0.90" max="0.20" step="0.005" />
       </label>
     </div>
 
@@ -111,7 +114,7 @@
     <div class="start-box">
       <p class="eyebrow">TERRATOPIA · WEBAR</p>
       <h1 id="startTitle">Đang tải...</h1>
-      <p class="start-desc">Đưa điện thoại lại gần mặt kính và lia thẳng vào từng loài thực vật. Chấm biểu tượng sẽ hiện rõ ngay trên loài đó — chạm vào để xem tên và câu chuyện.</p>
+      <p class="start-desc">Hướng điện thoại vào hồ để thấy vị trí các loài thực vật, sau đó đưa máy lại gần từng cụm và chạm vào chấm biểu tượng để khám phá câu chuyện của từng loài.</p>
       <button id="startBtn" class="primary-btn" type="button" disabled>Mở Camera AR</button>
       <button id="open2DStartBtn" class="ghost-btn" type="button">Xem sơ đồ 2D (không cần camera)</button>
       <p id="statusText" class="status-text"></p>
@@ -127,6 +130,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js?v=8"></script>
 </body>
 </html>
