@@ -10,7 +10,7 @@
   {
     "id": "loimon-1",
     "targetIndex": 1,
-    "name": "Tên loài cây 1",
+    "name": "DƯƠNG XỈ MINI",
     "scientific": "Tên khoa học 1",
     "note": "Mô tả và câu chuyện của loài cây 1 trong hồ Lối Mòn.",
     "x": 0.03,
@@ -25,7 +25,7 @@
   {
     "id": "loimon-2",
     "targetIndex": 2,
-    "name": "Tên loài cây 2",
+    "name": "DƯƠNG XỈ HẠT NGỌC",
     "scientific": "Tên khoa học 2",
     "note": "Mô tả và câu chuyện của loài cây 2 trong hồ Lối Mòn.",
     "x": 0,
@@ -40,7 +40,7 @@
   {
     "id": "loimon-3",
     "targetIndex": 3,
-    "name": "Tên loài cây 3",
+    "name": "BEGONIA",
     "scientific": "Tên khoa học 3",
     "note": "Mô tả và câu chuyện của loài cây 3 trong hồ Lối Mòn.",
     "x": -0.095,
@@ -55,7 +55,7 @@
   {
     "id": "loimon-4",
     "targetIndex": 4,
-    "name": "Tên loài cây 4",
+    "name": "RÊU NHUNG",
     "scientific": "Tên khoa học 4",
     "note": "Mô tả và câu chuyện của loài cây 4 trong hồ Lối Mòn.",
     "x": 0,
@@ -70,7 +70,7 @@
   {
     "id": "loimon-5",
     "targetIndex": 5,
-    "name": "Tên loài cây 5",
+    "name": "DƯƠNG XỈ CHÂN THỎ",
     "scientific": "Tên khoa học 5",
     "note": "Mô tả và câu chuyện của loài cây 5 trong hồ Lối Mòn.",
     "x": 0,
@@ -85,7 +85,7 @@
   {
     "id": "loimon-6",
     "targetIndex": 6,
-    "name": "Tên loài cây 6",
+    "name": "DƯƠNG XỈ MINI",
     "scientific": "Tên khoa học 6",
     "note": "Mô tả và câu chuyện của loài cây 6 trong hồ Lối Mòn.",
     "x": 0.095,
@@ -100,7 +100,7 @@
   {
     "id": "loimon-7",
     "targetIndex": 7,
-    "name": "Tên loài cây 7",
+    "name": "MÔN TRẮNG",
     "scientific": "Tên khoa học 7",
     "note": "Mô tả và câu chuyện của loài cây 7 trong hồ Lối Mòn.",
     "x": 0.015,
@@ -115,7 +115,7 @@
   {
     "id": "loimon-8",
     "targetIndex": 8,
-    "name": "Tên loài cây 8",
+    "name": "BEGONIA MINI",
     "scientific": "Tên khoa học 8",
     "note": "Mô tả và câu chuyện của loài cây 8 trong hồ Lối Mòn.",
     "x": 0,
